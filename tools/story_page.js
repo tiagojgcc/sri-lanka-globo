@@ -163,7 +163,7 @@ window.__S = (() => {
       // drive close behind the vehicle (leg >= ~1400 px long on screen); pull back to the whole leg only at the end
       P.zD = clamp(z + 1.9, 9.2, 12); P.fit = { center: [(x0 + x1) / 2, cy], zoom: Math.min(z, P.zD - .5) };
       const pxkm = zz => Math.pow(2, zz) * 512 / (40075 * Math.cos(PLACES[to].ll[1] * R)) * 2;      // output px per km
-      P.vDrive = clamp(.18 * km * pxkm(P.zD), 80, 138); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 100, 122); }
+      P.vDrive = clamp(.18 * km * pxkm(P.zD), 80, 138); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 88, 108); }
     else { P.zD = Math.min(stopZoom(PLACES[to]), 11.6); P.vDrive = P.vEnd = 125; }
     // today's leg is the bright line; earlier days are a thin, dim one
     if (!map.getSource('sttoday')) {
@@ -232,7 +232,9 @@ window.__S = (() => {
     x.save(); x.globalAlpha *= o.alpha == null ? 1 : o.alpha; x.font = `${o.weight || 800} ${size}px ${SANS}`; x.letterSpacing = (o.ls || 0) + 'px';
     const tw = x.measureText(s).width, w = tw + padX * 2;
     if (o.clamp) cx = clamp(cx, 48 + w / 2, W - 48 - w / 2);
+    if (o.only === 'pill') o = Object.assign({}, o, { stem: null });
     if (o.stem) { x.save(); x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineCap = 'round'; x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 6; x.beginPath(); x.moveTo(o.stem[0], o.stem[1]); x.lineTo(clamp(o.stem[0], cx - w / 2 + 20, cx + w / 2 - 20), o.stem[1] < cy ? cy - hh / 2 + 2 : cy + hh / 2 - 2); x.stroke(); x.restore(); }
+    if (o.only === 'stem') { x.restore(); return w; }
     x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 22; x.shadowOffsetY = 6; rr(cx - w / 2, cy - hh / 2, w, hh, hh / 2); x.fillStyle = o.bg || '#ffffff'; x.fill();
     x.shadowColor = 'transparent'; x.fillStyle = o.fg || '#101a2c'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(s, cx - tw / 2, cy + size * .04);
     x.restore(); return w;
@@ -265,7 +267,7 @@ window.__S = (() => {
 
     // subtle vignette (no heavy shades: the map is the star)
     let g = x.createRadialGradient(W / 2, H / 2, 560, W / 2, H / 2, 1300); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.22)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    g = x.createLinearGradient(0, 0, 0, 600); g.addColorStop(0, 'rgba(4,18,12,.58)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 600);
+    g = x.createLinearGradient(0, 0, 0, 600); g.addColorStop(0, 'rgba(4,18,12,.68)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 600);
     g = x.createLinearGradient(0, H - 300, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.4)'); x.fillStyle = g; x.fillRect(0, H - 300, W, 300);
 
     // flight path (day 1)
@@ -280,7 +282,10 @@ window.__S = (() => {
     const kind = flying ? 'plane' : vehicleKind();
     let a0 = null, a1 = null;
     if (flying) { a0 = pos; a1 = gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .004)); }
-    else if (P.moving && g0 >= 0) { a0 = posAt(clamp(cam.t - .02, P.from, P.to)); a1 = posAt(clamp(cam.t + .02, P.from, P.to)); }   // tangent over a window, also valid at the end
+    else if (P.moving && g0 >= 0) {   // tangent over a window measured on screen (>= 45 px each way): matches what the eye sees at any zoom
+      const here = pj(pos), far = dir => { let q = pos; for (let k = 1; k <= 40; k++) { const tt = clamp(cam.t + dir * k * .008, P.from, P.to); q = posAt(tt); const s2 = pj(q); if (Math.hypot(s2[0] - here[0], s2[1] - here[1]) >= 45 || tt === P.from || tt === P.to) break; } return q; };
+      a0 = far(-1); a1 = far(1);
+    }
     if (a0 && (Math.abs(a1[0] - a0[0]) + Math.abs(a1[1] - a0[1]) > 1e-7)) {
       const q0 = pj(a0), q1 = pj(a1), scr = Math.atan2(q1[0] - q0[0], -(q1[1] - q0[1])) / R;   // screen heading, clockwise from up
       const target = scr + cam.bearing; P.head += ((((target - P.head) + 540) % 360) - 180) * (flying ? .6 : .3);
@@ -295,7 +300,8 @@ window.__S = (() => {
       const [px, py] = pj(p.ll); if (px < -80 || px > W + 80 || py < -80 || py > H + 80) return;
       const onLeg = i >= P.from && i <= P.to, isEnd = i === P.to, isStart = i === P.from && P.moving;
       if (!onLeg) { x.save(); x.globalAlpha = .55; pin(px, py, 9, '#93a4bd'); x.restore(); return; }
-      if (Math.hypot(px - vx, py - vy) > 70 || f < P.FA) pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
+      const nxp = (!isEnd && !isStart && i + 1 < P.to) ? pj(PLACES[i + 1].ll) : null, twin = nxp && Math.hypot(nxp[0] - px, nxp[1] - py) < 130;
+      if ((Math.hypot(px - vx, py - vy) > 70 || f < P.FA) && !(twin && (cam.fitE || 0) > .3)) pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
       if (flying && i !== 0) return;
       // label sits just above its pin (with a stem); it rises above the vehicle while the vehicle is on the pin
       const dv = Math.hypot(px - vx, py - vy), near = clamp(1 - dv / 200, 0, 1), up = lerp(62, 150, ease(near));
@@ -305,7 +311,7 @@ window.__S = (() => {
         if (isStart && !isEnd) { const e2 = pj(PLACES[P.to].ll); if (Math.hypot(e2[0] - px, e2[1] - py) < 240) return; }
         // put the label on the side away from the route, so it never covers the line
         const ref = pj(posAt(isEnd ? Math.max(P.from, P.to - .06) : Math.min(P.to, P.from + .06))), rx = ref[0] - px, ry = ref[1] - py, rn = Math.hypot(rx, ry) || 1;
-        const ax = -rx / rn, ay = -ry / rn, dist = lerp(105, VLEN * .62 + 100, ease(near)), lx = px + ax * dist * 1.15, ly = py + (Math.abs(ay) < .35 ? -.6 : ay) * dist * .9;
+        const ax = -rx / rn, ay = -ry / rn, dist = lerp(118, VLEN * .78 + 128, ease(near)), lx = px + ax * dist * 1.15, ly = py + (Math.abs(ay) < .35 ? -.78 : ay) * dist * .9;
         if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly, ly > py];
         if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: [px, py] }]);
         return;
@@ -315,8 +321,9 @@ window.__S = (() => {
       const la = Math.max(clamp(1.7 - Math.abs(cam.t - i) * 4, 0, 1), fe > .5 && !crowded ? (fe - .5) * 2 : 0);
       if (la > .5 && !crowded && py > 470) labels.push([nameOf(p), px, fe > .5 ? py + 46 : py - up, { size: fe > .5 ? 28 : 32, alpha: 1, clamp: true }]);
     });
-    if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0] - 150, a[1] + 120, { size: 36, clamp: true, stem: [a[0], a[1]] }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', b[0], b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: clamp((cam.fly.u - .35) / .1, 0, 1), clamp: true }]); }
+    if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0] - 150, a[1] + 120, { size: 36, clamp: true, stem: [a[0], a[1]] }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', b[0], b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: cam.fly.u > .42 ? 1 : 0, clamp: true }]); }
 
+    labels.forEach(l => { if (l[3].stem) pill(l[0], l[1], l[2], Object.assign({}, l[3], { only: 'stem' })); });   // leader lines go under the vehicle
     // arrival pulse on the destination pin (under the vehicle)
     if (cam.arr > 0 && P.arrF == null) P.arrF = f;
     if (P.arrF != null && !flying) { const q = pj(PLACES[P.to].ll); [0, 13].forEach(k => { const a = (f - P.arrF - k) / 28; if (a <= 0 || a >= 1) return; x.save(); x.beginPath(); x.ellipse(q[0], q[1], lerp(26, 150, easeOut(a)), lerp(26, 150, easeOut(a)) * .72, 0, 0, Math.PI * 2); x.strokeStyle = `rgba(255,122,26,${.85 * (1 - a)})`; x.lineWidth = 6; x.stroke(); x.restore(); }); }
@@ -355,7 +362,7 @@ window.__S = (() => {
     }
     const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items);
     x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, vr.sz * kk, vr.sz * kk);
-    labels.forEach(l => pill(l[0], l[1], l[2], l[3]));
+    labels.forEach(l => pill(l[0], l[1], l[2], Object.assign({}, l[3], { only: 'pill' })));
 
     // animals of the destination pop up on arrival (the app's own list) -------------
     if (cam.arr > 0 && P.arrF == null) P.arrF = f;
