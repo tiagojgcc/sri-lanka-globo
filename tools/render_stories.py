@@ -35,6 +35,7 @@ with sync_playwright() as p:
     pg.evaluate("begin(true)")
     time.sleep(2)
     pg.evaluate(f"window.__STEP={STEP}")
+    if os.environ.get("MAPSOFT"): pg.evaluate("window.__MAPSOFT=true")
     pg.evaluate(JS)
     for d in days:
         info = pg.evaluate(f"__S.plan({d})")

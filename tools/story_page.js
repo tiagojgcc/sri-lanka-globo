@@ -35,26 +35,26 @@ window.__S = (() => {
   // day -> the sight to show on arrival: [photo, subject x, subject y (fractions), label, one dry line, glyph]
   // photos and crops were checked one by one; labels name what the photo really shows
   const SCENE = {
-    1: ['fotos/negombo/2.jpg', .74, .68, 'Lagoa de Negombo', 'Aterrámos. Primeira paragem: praia.', '✈️'],
+    1: ['fotos/negombo/2.jpg', .74, .68, 'Lagoa de Negombo', 'Finalmente a caminho.', '✈️'],
     2: ['fotos/sigiriya/1.jpg', .49, .5, 'Rocha de Sigiriya', '1200 degraus. Dizem que vale a pena.', 'rock'],
     3: ['fotos/polonnaruwa/2.jpg', .52, .52, 'Buda de Gal Vihara', 'Budas talhados na rocha. E macacos por todo o lado.', 'stupa'],
     4: ['fotos/dambulla/1.jpg', .52, .4, 'Templo Dourado de Dambulla', 'Um templo dourado. À noite, Kandy.', '🛕'],
-    5: ['fotos/kandy/2.jpg', .42, .3, 'Templo do Dente', 'Hoje ninguém conduz.', '🛕'],
+    5: ['fotos/kandy/2.jpg', .42, .3, 'Templo do Dente', 'Sem pressa hoje.', '🛕'],
     6: ['fotos/nuwaraeliya/1.jpg', .4, .7, 'Plantações de chá', 'O comboio de que toda a gente fala.', '🚂'],
     7: ['fotos/ella/3.jpg', .35, .45, 'Ponte dos Nove Arcos', 'Ella: ponte, chá e pernas a doer.', 'bridge'],
-    8: ['fotos/tissa/1.jpg', .43, .48, 'Lago de Tissa', 'Deitar cedo. Amanhã há safari.', 'stupa'],
+    8: ['fotos/tissa/1.jpg', .43, .48, 'Lago de Tissa', 'Amanhã há safari.', 'stupa'],
     9: ['fotos/animais/leopard/2.jpg', .52, .55, 'Leopardo de Yala', 'Leopardos de manhã, praia à tarde.', '🐆'],
-    10: ['fotos/hiriketiya/2.jpg', .55, .5, 'Baía de Dickwella', 'Plano para hoje: nenhum.', '🏄'],
+    10: ['fotos/hiriketiya/2.jpg', .55, .5, 'Baía de Dickwella', 'Modo férias ligado.', '🏄'],
     11: ['fotos/mirissa/3.jpg', .45, .45, 'Colina dos Coqueiros', 'À procura de baleias.', '🐋'],
-    12: ['fotos/weligama/1.jpg', .68, .48, 'Pescadores em estacas', 'Pescadores em estacas.', '🎣'],
+    12: ['fotos/weligama/1.jpg', .68, .48, 'Pescadores em estacas', 'Os pescadores das estacas existem mesmo.', '🎣'],
     13: ['fotos/galle/1.jpg', .49, .45, 'Farol de Galle', 'Galle. Os portugueses estiveram cá primeiro.', 'lighthouse'],
-    14: ['fotos/colombo/2.jpg', .62, .5, 'Mesquita Vermelha', 'Colombo, o último dia a sério.', 'skyline'],
-    15: ['fotos/colombo/5.jpg', .5, .35, 'Regresso a casa', 'Voltamos. Contra vontade.', '✈️']
+    14: ['fotos/colombo/2.jpg', .62, .5, 'Mesquita Vermelha', 'Última volta.', 'skyline'],
+    15: ['fotos/colombo/5.jpg', .5, .35, 'Regresso a casa', 'Até já, Sri Lanka.', '✈️']
   };
   const imgCache = {}, loadImg = src => imgCache[src] || (imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }));
   function findCredit(path) { let hit = null; const walk = o => { if (hit || !o || typeof o !== 'object') return; if (o.f === path && o.a) { hit = o; return; } (Array.isArray(o) ? o : Object.values(o)).forEach(walk); }; try { walk(CREDITS); walk(EXTRA); } catch (e) {} return hit; }
   const SNAP = document.createElement('canvas'); SNAP.width = W; SNAP.height = H; let hasSnap = false;
-  const FPR = 84;                             // frames of the closing "print" scene (map is frozen under it)
+  const FPR = 94;                             // frames of the closing "print" scene (map is frozen under it)
   let P = null, V = null, ready = null, curProj = null;
   const SM = k => 1 - Math.pow(1 - k, window.__STEP || 1);   // per-frame smoothing, corrected when frames are skipped
   // MapLibre's globe projection draws pitched close-ups shifted from map.project(); mercator is exact.
@@ -201,7 +201,7 @@ window.__S = (() => {
     }
     P.n0 = trailAt(from).length; const railToday = from < RAIL_I && to >= RAIL_I;
     map.setPaintProperty('rail-core', 'line-opacity', railToday ? 1 : .3); map.setPaintProperty('rail-ties', 'line-opacity', railToday ? 1 : .3);
-    try { map.setPaintProperty('sat', 'raster-brightness-min', .17); map.setPaintProperty('sat', 'raster-saturation', .48); map.setPaintProperty('sat', 'raster-contrast', .2); map.setPaintProperty('all-line', 'line-opacity', .35); } catch (e) {}
+    try { map.setPaintProperty('sat', 'raster-brightness-min', window.__MAPSOFT ? .22 : .17); map.setPaintProperty('sat', 'raster-saturation', window.__MAPSOFT ? .05 : .48); map.setPaintProperty('sat', 'raster-contrast', window.__MAPSOFT ? -.08 : .2); map.setPaintProperty('all-line', 'line-opacity', .35); } catch (e) {}
     return { total: P.total, from, to, km: Math.round(km), animals: animals.join('') };
   }
 
@@ -274,7 +274,7 @@ window.__S = (() => {
   async function mapFrame(f) {
     const cam = camera(f), flying = !!cam.fly, g0 = f - P.FA, ub = g0 / P.FB;
     setProj(flying ? 'globe' : 'mercator');
-    { const sat = flying ? .2 : .48; if (P.sat !== sat) { P.sat = sat; try { map.setPaintProperty('sat', 'raster-saturation', sat); } catch (e) {} } }
+    { const sat = flying ? (window.__MAPSOFT ? 0 : .2) : (window.__MAPSOFT ? .05 : .48); if (P.sat !== sat) { P.sat = sat; try { map.setPaintProperty('sat', 'raster-saturation', sat); } catch (e) {} } }
     moveDir = 1; setProgress(cam.t);
     { const tr = trailAt(cam.t).slice(Math.max(0, P.n0 - 1)); map.getSource('sttoday').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: tr.length > 1 ? tr : [posAt(cam.t), posAt(cam.t)] } }); }
     if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * SM(.25); P.cx[1] += (cam.center[1] - P.cx[1]) * SM(.25); }
@@ -341,7 +341,7 @@ window.__S = (() => {
         if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly, ly > py];
         if (ly > SAFE_B - 175 && Math.abs(lx - W / 2) < 330) ly = py - dist * .9;   // never under the km pill
         if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly, ly > py];
-        if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: [px, py] }]);
+        if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 33 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: [px, py] }]);
         return;
       }
     });
@@ -398,10 +398,9 @@ window.__S = (() => {
 
     // header + km counter (the only texts besides the pins) -----------------------
     const dt = dateOf(P.d), ha = clamp(f / 6 + .5, 0, 1), hp = back(clamp((f + 4) / 12, 0, 1));
-    x.save(); x.translate(W / 2, SAFE_T + 58); x.scale(.85 + .15 * hp, .85 + .15 * hp);
-    pill('DIA ' + P.d, 0, 0, { size: 50, weight: 900, padX: 36, bg: '#ff7a1a', fg: '#fff', alpha: ha, ls: 2 }); x.restore();
-    x.save(); x.globalAlpha = ha; x.font = `700 32px ${SANS}`; x.letterSpacing = '3px'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 14;
-    x.fillText((WDS[dt.getDay()] + ' · ' + P.sd).toUpperCase() + ' · SRI LANKA', W / 2 + 1.5, SAFE_T + 148); x.restore();
+    x.save(); x.globalAlpha = ha; x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 12;
+    x.font = `800 46px ${SANS}`; x.letterSpacing = '5px'; x.fillText('DIA ' + P.d, W / 2 + 2.5, SAFE_T + 52);
+    x.font = `600 26px ${SANS}`; x.letterSpacing = '3px'; x.fillStyle = 'rgba(255,255,255,.86)'; x.fillText((WDS[dt.getDay()] + ' · ' + P.sd).toUpperCase(), W / 2 + 1.5, SAFE_T + 94); x.restore();
   }
 
   // white glyphs (drawn at the origin, to sit inside a 54 px disc)
@@ -428,12 +427,13 @@ window.__S = (() => {
     x.clearRect(0, 0, W, H); x.drawImage(SNAP, 0, 0);
     x.fillStyle = `rgba(11,15,20,${.5 * ease(clamp(v / 18, 0, 1))})`; x.fillRect(0, 0, W, H);
     const rise = 1 - Math.pow(1 - clamp(v / 26, 0, 1), 5), oy = (1 - rise) * 1500, rot = (-8 + 5 * rise) * R, grow = 1 + .035 * ease(clamp((v - 58) / 20, 0, 1));
-    const card = (r, fill) => { x.save(); x.translate(cx, cy + oy); x.rotate(r); x.scale(grow, grow); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 80; x.shadowOffsetY = 30; x.fillStyle = fill; x.fillRect(-CW / 2, -CH / 2, CW, CH); x.shadowColor = 'transparent'; };
+    const out = Math.pow(clamp((v - 70) / 18, 0, 1), 2);     // hand-off: the print drops away
+    const card = (r, fill, dy = 0, sc = grow) => { x.save(); x.translate(cx, cy + oy + dy); x.rotate(r); x.scale(sc, sc); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 80; x.shadowOffsetY = 30; x.fillStyle = fill; x.fillRect(-CW / 2, -CH / 2, CW, CH); x.shadowColor = 'transparent'; };
     // blank prints fanning out behind
     const fan = easeOut(clamp((v - 20) / 16, 0, 1));
-    [[9, '#ece7dd'], [4, '#f3efe7']].forEach(([deg, col]) => { card(rot + (deg + 3) * R * fan, col); x.fillStyle = '#ddd6ca'; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); x.restore(); });
+    [[9, '#ece7dd'], [4, '#f6f2ea']].forEach(([deg, col], bi) => { const st = bi ? out : 0; card((rot + (deg + 3) * R * fan) * (1 - st), col, 0, grow + .03 * st); x.fillStyle = bi ? '#e7e1d6' : '#ddd6ca'; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); x.restore(); });
     // the print
-    card(rot, '#faf7f0');
+    card(rot - .12 * out, '#faf7f0', out * 1900);
     x.save(); x.beginPath(); x.rect(-PW / 2, -CH / 2 + B, PW, PH); x.clip();
     if (im) {
       const k = Math.max(PW / im.width, PH / im.height) * (1 + .06 * v / FPR), w = im.width * k, h = im.height * k;
