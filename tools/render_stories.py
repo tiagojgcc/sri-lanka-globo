@@ -42,7 +42,9 @@ with sync_playwright() as p:
         shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
         t0 = time.time()
         if AT:
+            pg.evaluate('window.__SLOW=true')
             for f in AT:
+                if f < 0: f = info["total"] + f
                 if f < info["total"]:
                     url = pg.evaluate(f"__S.frame({f})")
                     open(os.path.join(HERE, f"test_d{d}_f{f}.jpg"), "wb").write(base64.b64decode(url.split(",", 1)[1]))
