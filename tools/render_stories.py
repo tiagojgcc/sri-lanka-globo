@@ -1,0 +1,52 @@
+import sys, os, base64, subprocess, time, shutil, json
+from playwright.sync_api import sync_playwright
+import imageio_ffmpeg
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJ = os.path.dirname(HERE)
+OUT = os.path.join(PROJ, "stories")
+FF = imageio_ffmpeg.get_ffmpeg_exe()
+args = sys.argv[1:]
+maxf = None
+if args and args[0].startswith("--max="):
+    maxf = int(args[0][6:]); args = args[1:]
+days = [int(a) for a in args] or list(range(1, 16))
+os.makedirs(OUT, exist_ok=True)
+INIT = """
+const _g=HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext=function(t,o){if(t==='webgl'||t==='webgl2'||t==='experimental-webgl'){o=Object.assign({},o||{},{preserveDrawingBuffer:true});}return _g.call(this,t,o);};
+try{localStorage.setItem('sl_terrain','0');}catch(e){}
+"""
+JS = open(os.path.join(HERE, "story_page.js"), encoding="utf-8").read()
+
+with sync_playwright() as p:
+    b = p.chromium.launch(channel="chrome", headless=True, args=["--use-angle=d3d11", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"])
+    pg = b.new_page(viewport={"width": 540, "height": 960}, device_scale_factor=2)
+    pg.add_init_script(INIT)
+    pg.on("console", lambda m: print("[console]", m.text) if m.type == "error" else None)
+    pg.goto("http://127.0.0.1:8765/index.html")
+    pg.wait_for_function("typeof mapReady!=='undefined' && mapReady", timeout=60000)
+    pg.evaluate("begin(true)")
+    time.sleep(2)
+    pg.evaluate(JS)
+    for d in days:
+        info = pg.evaluate(f"__S.plan({d})")
+        total = info["total"] if not maxf else min(maxf, info["total"])
+        print("dia", d, info, flush=True)
+        tmp = os.path.join(HERE, f"frames_{d}")
+        shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+        t0 = time.time()
+        for f in range(total):
+            url = pg.evaluate(f"__S.frame({f})")
+            with open(os.path.join(tmp, f"{f:04d}.jpg"), "wb") as fh:
+                fh.write(base64.b64decode(url.split(",", 1)[1]))
+        print(f"  {total} frames em {time.time()-t0:.0f}s", flush=True)
+        if maxf:
+            continue
+        out = os.path.join(OUT, f"dia-{d:02d}.mp4")
+        subprocess.run([FF, "-y", "-loglevel", "error", "-framerate", "30", "-i", os.path.join(tmp, "%04d.jpg"),
+                        "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "24", "-preset", "slow",
+                        "-movflags", "+faststart", out], check=True)
+        print("  ->", out, round(os.path.getsize(out) / 1e6, 1), "MB", flush=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+    b.close()
