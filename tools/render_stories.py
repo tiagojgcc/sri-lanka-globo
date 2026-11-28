@@ -1,6 +1,8 @@
 import sys, os, base64, subprocess, time, shutil, json
 from playwright.sync_api import sync_playwright
 import imageio_ffmpeg
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import story_audio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
@@ -60,7 +62,8 @@ with sync_playwright() as p:
         if maxf:
             continue
         out = os.path.join(OUT, f"dia-{d:02d}.mp4")
-        subprocess.run([FF, "-y", "-loglevel", "error", "-framerate", str(30 // STEP), "-i", os.path.join(tmp, "%04d.jpg"), "-vf", ("minterpolate=fps=30:mi_mode=blend,format=yuv420p" if STEP > 1 else "format=yuv420p"), "-r", "30",
+        wav = os.path.join(tmp, "audio.wav"); story_audio.make(info, 30, wav)
+        subprocess.run([FF, "-y", "-loglevel", "error", "-framerate", str(30 // STEP), "-i", os.path.join(tmp, "%04d.jpg"), "-i", wav, "-c:a", "aac", "-b:a", "128k", "-shortest", "-vf", ("minterpolate=fps=30:mi_mode=blend,format=yuv420p" if STEP > 1 else "format=yuv420p"), "-r", "30",
                         "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "23", "-maxrate", "3400k", "-bufsize", "6800k", "-preset", "slow",
                         "-movflags", "+faststart", out], check=True)
         print("  ->", out, round(os.path.getsize(out) / 1e6, 1), "MB", flush=True)

@@ -54,7 +54,7 @@ window.__S = (() => {
   const imgCache = {}, loadImg = src => imgCache[src] || (imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }));
   function findCredit(path) { let hit = null; const walk = o => { if (hit || !o || typeof o !== 'object') return; if (o.f === path && o.a) { hit = o; return; } (Array.isArray(o) ? o : Object.values(o)).forEach(walk); }; try { walk(CREDITS); walk(EXTRA); } catch (e) {} return hit; }
   const SNAP = document.createElement('canvas'); SNAP.width = W; SNAP.height = H; let hasSnap = false;
-  const FPR = 94;                             // frames of the closing "print" scene (map is frozen under it)
+  const FPR = 84;                             // frames of the closing "print" scene (map is frozen under it)
   let P = null, V = null, ready = null, curProj = null;
   const SM = k => 1 - Math.pow(1 - k, window.__STEP || 1);   // per-frame smoothing, corrected when frames are skipped
   // MapLibre's globe projection draws pitched close-ups shifted from map.project(); mercator is exact.
@@ -202,7 +202,7 @@ window.__S = (() => {
     P.n0 = trailAt(from).length; const railToday = from < RAIL_I && to >= RAIL_I;
     map.setPaintProperty('rail-core', 'line-opacity', railToday ? 1 : .3); map.setPaintProperty('rail-ties', 'line-opacity', railToday ? 1 : .3);
     try { map.setPaintProperty('sat', 'raster-brightness-min', window.__MAPSOFT ? .22 : .17); map.setPaintProperty('sat', 'raster-saturation', window.__MAPSOFT ? .05 : .48); map.setPaintProperty('sat', 'raster-contrast', window.__MAPSOFT ? -.08 : .2); map.setPaintProperty('all-line', 'line-opacity', .35); } catch (e) {}
-    return { total: P.total, from, to, km: Math.round(km), animals: animals.join('') };
+    return { total: P.total, from, to, km: Math.round(km), FA, FB, FC, FPs: P.FPs, FPR, moving, fly: d === 1 };
   }
 
   function camera(f) {
@@ -426,8 +426,8 @@ window.__S = (() => {
     const sc = P.sc, im = P.photo, PW = 700, PH = 875, B = 16, CAP = 124, CW = PW + 2 * B, CH = PH + B + CAP, cx = W / 2, cy = 968;
     x.clearRect(0, 0, W, H); x.drawImage(SNAP, 0, 0);
     x.fillStyle = `rgba(11,15,20,${.5 * ease(clamp(v / 18, 0, 1))})`; x.fillRect(0, 0, W, H);
-    const rise = 1 - Math.pow(1 - clamp(v / 26, 0, 1), 5), oy = (1 - rise) * 1500, rot = (-8 + 5 * rise) * R, grow = 1 + .035 * ease(clamp((v - 58) / 20, 0, 1));
-    const out = Math.pow(clamp((v - 70) / 18, 0, 1), 2);     // hand-off: the print drops away
+    const rise = 1 - Math.pow(1 - clamp(v / 26, 0, 1), 5), oy = (1 - rise) * 1500, rot = (-8 + 5 * rise) * R, grow = 1 + .035 * ease(clamp((v - 44) / 20, 0, 1));
+    const out = Math.pow(clamp((v - 62) / 18, 0, 1), 2);     // hand-off: the print drops away
     const card = (r, fill, dy = 0, sc = grow) => { x.save(); x.translate(cx, cy + oy + dy); x.rotate(r); x.scale(sc, sc); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 80; x.shadowOffsetY = 30; x.fillStyle = fill; x.fillRect(-CW / 2, -CH / 2, CW, CH); x.shadowColor = 'transparent'; };
     // blank prints fanning out behind
     const fan = easeOut(clamp((v - 20) / 16, 0, 1));
@@ -450,7 +450,7 @@ window.__S = (() => {
     if (P.credit) { x.font = `500 16px ${SANS}`; x.fillStyle = '#aba298'; x.textAlign = 'right'; let cr = P.credit; while (x.measureText(cr).width > 330 && cr.length > 12) cr = cr.slice(0, -2); x.fillText(cr === P.credit ? cr : cr + '…', PW / 2 - 4, ty + 100); }
     x.restore();
     // one line at a time under the print: first the dry line, then the hand-off
-    const t1 = clamp((v - 26) / 8, 0, 1) * clamp((58 - v) / 6, 0, 1), t2 = clamp((v - 60) / 8, 0, 1), ly = Math.min(SAFE_B - 12, cy + CH / 2 + 84);
+    const t1 = 0, t2 = clamp((v - 46) / 8, 0, 1), ly = Math.min(SAFE_B - 12, cy + CH / 2 + 84);
     const line = (s2, a, w8) => { if (a <= 0) return; x.save(); x.globalAlpha = a; let zz = 40; x.font = `${w8} ${zz}px ${SANS}`; while (x.measureText(s2).width > W - 150 && zz > 28) { zz -= 2; x.font = `${w8} ${zz}px ${SANS}`; } x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 16; x.fillText(s2, W / 2, ly); x.restore(); };
     line(sc[4], t1, 600); line('Agora as nossas →', t2, 800);
   }
