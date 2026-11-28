@@ -69,7 +69,7 @@ window.__S = (() => {
     const stk = [];
     for (let i = (moving ? from + 1 : to); i <= to; i++) (STK[PLACES[i].id] || []).forEach((e, k) => stk.push({ i, e, k, n: (STK[PLACES[i].id] || []).length }));
     P = { d, sd, from, to, km, moving, name: tx[0], tagline: tx[1], kicker: tx[2] || (moving ? 'a caminho de' : 'mais um dia em'),
-      FA, FB, FC, total: FA + FB + FC, stk, zT: clamp(11.0 - 1.1 * Math.log2(Math.max(km, 4) / 5), 7.3, 10.0), cx: null, flip: false, lastScreen: null };
+      FA, FB, FC, total: FA + FB + FC, stk, zT: clamp(11.6 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.2, 10.2), cx: null, flip: false, lastScreen: null };
     exitCity(true); closeCard(); token++; map.stop();
     try { map.setPaintProperty('sat', 'raster-brightness-min', .13); map.setPaintProperty('sat', 'raster-saturation', .32); map.setPaintProperty('sat', 'raster-contrast', .12); } catch (e) {}
     return { total: P.total, from, to, km: Math.round(km), name: P.name, stickers: stk.map(s => s.e).join('') };
