@@ -1,24 +1,14 @@
-// Injected into the app page: builds a 1080x1920 Instagram Story frame by frame.
-// v4 concept: "abertura do dia". A playful map-only opener to post before the day's
-// own photos: mini-world (whole island) -> dive to the van -> animals/landmark
-// stickers pop up as it drives -> arrive. No photos, no itinerary lists, no km.
-// Everything stays inside the Stories safe zone (y 280..1570).
+// Injected into the app page. v5: films the REAL app screen (3D van/train/plane, place
+// markers, the app's own bobbing animals) as a vertical "abertura do dia" for Instagram
+// Stories. The app's bars/card/menu are hidden; only a small title is added on top.
+// Python drives it: __S.plan(day) then, per frame, __S.frame(f) + a page screenshot.
+// Viewport is 540x960 CSS px at 2x => 1080x1920. Safe zone in CSS px: y 140..785.
 window.__S = (() => {
-  const W = 1080, H = 1920, SAFE_T = 280, SAFE_B = 1570;
-  const C = document.createElement('canvas'); C.width = W; C.height = H;
-  const x = C.getContext('2d');
-  const mc = map.getCanvas();
+  const FPS = 30;
   const WD = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
   const dateOf = d => new Date(2026, 10, 29 + (d - 1));
   const sdOf = d => { const t = dateOf(d); return t.getDate() + ' ' + (t.getMonth() === 10 ? 'nov' : 'dez'); };
-  // stickers per place (animals come from the app's own ANIM list)
-  const STK = {
-    cmb: [], negombo: ['🏖️', '⛵'], sigiriya: ['🦁', '🐒'], polonnaruwa: ['🚲', '🐒', '🛕'], dambulla: ['🐒', '🛕'],
-    kandy: ['🛕', '🦇'], ne: ['🍵', '⛰️'], nanuoya: ['🚂'], ella: ['🌉', '🍃', '⛰️'], tissa: ['🦚', '🌅'],
-    yala: ['🐆', '🐘', '🐊'], hiriketiya: ['🐢', '🏄', '🌴'], mirissa: ['🐋', '🌴'], weligama: ['🎣', '🏄'],
-    galle: ['🏰', '🌅'], colombo: ['🏙️', '🛍️'], cmb2: ['✈️']
-  };
-  // day -> [name shown, tagline shown on arrival, kicker while travelling]
+  // day -> [name, tagline on arrival, kicker while travelling]
   const TXT = {
     1: ['Sri Lanka', 'Chegámos!', 'a caminho do'], 2: ['Sigiriya', 'A Rocha do Leão'], 3: ['Polonnaruwa', 'A cidade antiga, de bicicleta'],
     4: ['Kandy', 'Capital cultural'], 5: ['Kandy', 'Capital cultural'], 6: ['Ella', 'No comboio mais bonito'],
@@ -28,18 +18,9 @@ window.__S = (() => {
   };
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const easeOut = t => 1 - Math.pow(1 - t, 3);
-  const back = t => { const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const back = t => { const c1 = 2.0, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
-  let P = null, fontsReady = null;
-  function fonts() {
-    if (fontsReady) return fontsReady;
-    const mk = (w, st, f) => new FontFace('Playfair', `url(tools/fonts/playfair-display-latin-${f}.woff2)`, { weight: w, style: st }).load().then(ff => document.fonts.add(ff)).catch(() => {});
-    return fontsReady = Promise.all([mk('900', 'normal', '900-normal'), mk('700', 'normal', '700-normal'), mk('500', 'italic', '500-italic'), mk('700', 'italic', '700-italic')]);
-  }
-  const SERIF = 'Playfair,"DejaVu Serif",serif', SANS = '"Inter Display",Inter,"Segoe UI",system-ui,sans-serif';
-  const EMO = '"Noto Color Emoji","Segoe UI Emoji","Apple Color Emoji",sans-serif';
-
   const R = Math.PI / 180;
   function gc(a, b, t) {
     const p1 = a[1] * R, l1 = a[0] * R, p2 = b[1] * R, l2 = b[0] * R;
@@ -51,11 +32,53 @@ window.__S = (() => {
     const Z = A * Math.sin(p1) + B * Math.sin(p2);
     return [Math.atan2(Y, X) / R, Math.atan2(Z, Math.sqrt(X * X + Y * Y)) / R];
   }
-  const PT_FROM = [-9.14, 38.72];      // Portugal (illustrative; no airport named)
-  const ISLAND = [80.75, 7.75], ZI = 6.55;   // "mini-world": whole island in frame
+  const PT_FROM = [-9.14, 38.72];            // Portugal (illustrative; no airport named)
+  const ISLAND = [80.75, 7.75], ZI = 6.55;   // "mini-mundo": the whole island in frame
+  const VS = 1.35;                            // vehicle enlargement vs the app
+  let P = null, ready = null, ui = null;
+  const animT0 = new WeakMap();
+
+  function setup() {
+    if (ready) return ready;
+    const st = document.createElement('style');
+    st.textContent = `
+@font-face{font-family:Playfair;font-weight:900;src:url(tools/fonts/playfair-display-latin-900-normal.woff2)}
+@font-face{font-family:Playfair;font-weight:700;src:url(tools/fonts/playfair-display-latin-700-normal.woff2)}
+@font-face{font-family:Playfair;font-weight:500;font-style:italic;src:url(tools/fonts/playfair-display-latin-500-italic.woff2)}
+#top,#bar,#card,#menu,#cardTab,#backMap,#intro,#toast,#dlg,#lb,.maplibregl-control-container{display:none!important}
+*{transition:none!important}
+.v3d{scale:var(--vs,1.35)}
+.an .in{scale:1.55;transform-origin:50% 100%}
+.an.show .b{animation:stpop .5s cubic-bezier(.3,1.7,.5,1) both}
+@keyframes stpop{0%{transform:scale(0)}100%{transform:scale(1)}}
+.an span{font-size:12px}
+.an.multi .in{scale:1.15}.an.multi span{display:none}
+.mk .l{font-size:15px;margin-top:4px}.mk .d{scale:1.25}
+#stv{position:fixed;left:0;right:0;top:0;height:calc(100vh + 60px);z-index:99999;pointer-events:none;color:#fff;text-align:center;overflow:hidden}
+#stv .vg{position:absolute;inset:0;background:radial-gradient(ellipse 75% 60% at 50% 50%,rgba(3,8,20,0) 55%,rgba(3,8,20,.5) 100%)}
+#stv .st{position:absolute;left:0;right:0;top:0;height:310px;background:linear-gradient(rgba(3,8,20,.86),rgba(3,8,20,0))}
+#stv .sb{position:absolute;left:0;right:0;bottom:0;height:440px;background:linear-gradient(rgba(3,8,20,0),rgba(3,8,20,.7) 55%,rgba(3,8,20,.93))}
+#stv .br{position:absolute;left:0;right:0;top:146px;font:800 15px "Inter Display",Inter,sans-serif;letter-spacing:5px;color:#f6cf7a;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#stv .dy{position:absolute;left:0;right:0;top:160px;font:900 88px/1.1 Playfair,serif;text-shadow:0 3px 18px rgba(0,0,0,.6);transform-origin:50% 60%}
+#stv .dt{position:absolute;left:0;right:0;top:262px;font:700 15px "Inter Display",Inter,sans-serif;letter-spacing:3px;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+#stv .bt{position:absolute;left:30px;right:30px;bottom:238px;display:flex;flex-direction:column;align-items:center}
+#stv .kk,#stv .tg{font:italic 500 24px/1.25 Playfair,serif;color:#f6cf7a;text-shadow:0 2px 10px rgba(0,0,0,.7);white-space:nowrap}
+#stv .nm{font:900 56px/1.12 Playfair,serif;text-shadow:0 3px 16px rgba(0,0,0,.65);white-space:nowrap}`;
+    document.head.appendChild(st);
+    const el = document.createElement('div'); el.id = 'stv';
+    el.innerHTML = '<div class="vg"></div><div class="st"></div><div class="sb"></div><div class="br">SRI LANKA 2026</div><div class="dy"></div><div class="dt"></div><div class="bt"><div class="kk"></div><div class="nm"></div><div class="tg"></div></div>';
+    document.body.appendChild(el);
+    ui = { dy: el.querySelector('.dy'), dt: el.querySelector('.dt'), bt: el.querySelector('.bt'), kk: el.querySelector('.kk'), nm: el.querySelector('.nm'), tg: el.querySelector('.tg'), br: el.querySelector('.br') };
+    const cnt = {}; anEls.forEach(e => cnt[e.dataset.i] = (cnt[e.dataset.i] || 0) + 1); anEls.forEach(e => e.classList.toggle('multi', cnt[e.dataset.i] > 1));
+    trMk.forEach(o => o.px *= VS);            // keep the train wagons spaced after enlarging them
+    map.addSource('stfly', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [PT_FROM, PT_FROM] } } });
+    map.addLayer({ id: 'stfly', type: 'line', source: 'stfly', paint: { 'line-color': '#ffffff', 'line-width': 3.5, 'line-dasharray': [0.3, 2.4], 'line-opacity': .95 }, layout: { 'line-cap': 'round' } });
+    try { map.setPaintProperty('sat', 'raster-brightness-min', .1); map.setPaintProperty('sat', 'raster-saturation', .28); map.setPaintProperty('sat', 'raster-contrast', .1); } catch (e) {}
+    return ready = document.fonts.load('900 20px Playfair').then(() => document.fonts.load('italic 500 20px Playfair')).then(() => document.fonts.ready);
+  }
 
   async function plan(d) {
-    await fonts();
+    await setup();
     const sd = sdOf(d), di = DAYS.indexOf(sd);
     let to = -1; PLACES.forEach((p, i) => { if (p.sd === sd) to = i; });
     let from;
@@ -63,29 +86,28 @@ window.__S = (() => {
     else { from = to; for (let i = to; i >= 0; i--) { if (PLACES[i].sd === sd) from = i - 1; else break; } from = Math.max(0, from); }
     if (d === 1) { from = 0; to = 1; }
     const km = kmAt(to) - kmAt(from), moving = to > from, tx = TXT[d];
-    // phases: A = mini-world intro (or flight on day 1), B = drive / orbit, C = arrival hold
-    const FA = d === 1 ? 114 : 40, FB = d === 1 ? 70 : moving ? clamp(Math.round(120 + km * 0.42), 132, 180) : 126, FC = 44;
-    // stickers: [placeIndex, emoji, slot]; they pop when the van reaches that place
-    const stk = [];
-    for (let i = (moving ? from + 1 : to); i <= to; i++) (STK[PLACES[i].id] || []).forEach((e, k) => stk.push({ i, e, k, n: (STK[PLACES[i].id] || []).length }));
-    P = { d, sd, from, to, km, moving, name: tx[0], tagline: tx[1], kicker: tx[2] || (moving ? 'a caminho de' : 'mais um dia em'),
-      FA, FB, FC, total: FA + FB + FC, stk, zT: clamp(11.6 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.2, 10.2), cx: null, flip: false, lastScreen: null };
+    // phases: A = mini-world intro (flight on day 1), B = drive / orbit, C = arrival hold
+    const FA = d === 1 ? 114 : 40, FB = d === 1 ? 70 : moving ? clamp(Math.round(120 + km * 0.42), 132, 180) : 110, FC = 56;
+    P = { d, sd, from, to, km, moving, FA, FB, FC, total: FA + FB + FC, zT: clamp(11.6 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.2, 10.2), cx: null };
     exitCity(true); closeCard(); token++; map.stop();
-    try { map.setPaintProperty('sat', 'raster-brightness-min', .13); map.setPaintProperty('sat', 'raster-saturation', .32); map.setPaintProperty('sat', 'raster-contrast', .12); } catch (e) {}
-    return { total: P.total, from, to, km: Math.round(km), name: P.name, stickers: stk.map(s => s.e).join('') };
+    map.getSource('stfly').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [PT_FROM, PT_FROM] } });
+    const dt = dateOf(d);
+    ui.dy.textContent = 'Dia ' + d; ui.dt.textContent = (WD[dt.getDay()] + ' · ' + sd).toUpperCase();
+    ui.kk.textContent = tx[2] || (moving ? 'a caminho de' : 'mais um dia em'); ui.nm.textContent = tx[0]; ui.tg.textContent = tx[1];
+    let z = 56; ui.nm.style.fontSize = z + 'px'; while (ui.nm.scrollWidth > 470 && z > 30) { z -= 2; ui.nm.style.fontSize = z + 'px'; }
+    curH = 0; setProgress(from);
+    return { total: P.total, from, to, km: Math.round(km), name: tx[0] };
   }
 
-  // returns camera + t (route progress) + arrival factor
   function camera(f) {
     const { from, to, moving, zT, d, FA, FB, FC } = P;
-    const zStop = Math.min(stopZoom(PLACES[to]), 11.6);
+    const zStop = Math.min(stopZoom(PLACES[to]), 11.4);
     if (f < FA) {
       const u = f / FA;
       if (d === 1) {
         const e = easeOut(Math.min(1, u * 1.04)) * .35 + u * .65, pos = gc(PT_FROM, PLACES[0].ll, e), dz = clamp((u - .76) / .24, 0, 1);
         return { t: 0, center: pos, zoom: lerp(2.9, 6.2, ease(dz)), pitch: lerp(8, 30, ease(dz)), bearing: 0, fly: { e, pos }, arr: 0 };
       }
-      // mini-world: the whole island, then dive to today's starting point
       const e = ease(u), s = posAt(from);
       return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, moving ? zStop - .4 : zStop - 1, e), pitch: lerp(12, 50, e), bearing: lerp(0, bearingFor(from), e), arr: 0 };
     }
@@ -94,15 +116,15 @@ window.__S = (() => {
       const u = g / FB;
       if (moving) {
         const e = ease(u), t = from + (to - from) * e, out = Math.max(0, Math.min(1, Math.sin(Math.PI * u) * 2.0));
-        let zoom = lerp(zStop - .4, zStop, u) + (zT - zStop) * out, pitch = 50 - 16 * out;
+        let zoom = lerp(zStop - .4, zStop, u) + (zT - zStop) * out, pitch = 50 - 14 * out;
         const b0 = bearingFor(from), b1 = bearingFor(to); let bearing = b0 + (((b1 - b0 + 540) % 360) - 180) * ease(u);
         if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.2, zoom, k); pitch = lerp(30, pitch, k); bearing = lerp(0, bearing, k); }
-        return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .9) / .1, 0, 1) };
+        return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .92) / .08, 0, 1) };
       }
-      return { t: to, center: posAt(to), zoom: zStop - 1 + 1.0 * easeOut(u), pitch: 50 + 6 * u, bearing: bearingFor(to) + 70 * u, arr: clamp((u - .25) / .2, 0, 1) };
+      return { t: to, center: posAt(to), zoom: zStop - 1 + 1.0 * easeOut(u), pitch: 50 + 6 * u, bearing: bearingFor(to) + 60 * u, arr: clamp((u - .2) / .15, 0, 1) };
     }
     const u = (g - FB) / FC;
-    return { t: to, center: posAt(to), zoom: zStop + .3 * easeOut(u), pitch: moving ? 50 : 56, bearing: bearingFor(to) + (moving ? 0 : 70) + 16 * u, arr: 1 };
+    return { t: to, center: posAt(to), zoom: zStop + .25 * easeOut(u), pitch: moving ? 50 : 56, bearing: bearingFor(to) + (moving ? 0 : 60) + 14 * u, arr: 1 };
   }
 
   function waitIdle() {
@@ -112,104 +134,54 @@ window.__S = (() => {
     if (window.__SLOW || f < 2) return waitIdle().then(() => new Promise(r => { const t0 = performance.now(); const ck = () => (map.areTilesLoaded() || performance.now() - t0 > 12000) ? waitIdle().then(r) : setTimeout(ck, 150); ck(); }));
     return new Promise(r => {
       const t0 = performance.now(); let ok = 0, n = 0;
-      const step = () => { n++; ok = map.areTilesLoaded() ? ok + 1 : 0; if ((ok >= 2 && n >= 2) || performance.now() - t0 > 8000) return r(); map.once('render', step); map.triggerRepaint(); };
+      const step = () => { n++; ok = map.areTilesLoaded() ? ok + 1 : 0; if (ok >= 1 || performance.now() - t0 > 8000) return r(); map.once('render', step); map.triggerRepaint(); };
       map.once('render', step); map.triggerRepaint();
     });
   }
 
-  // ---------- drawing helpers ----------
-  function txt(s, X, Y, font, color, o = {}) {
-    x.save(); x.font = font; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.letterSpacing = (o.ls || 0) + 'px';
-    x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = o.blur || 24; x.shadowOffsetY = 4;
-    x.fillStyle = color; x.fillText(s, X + (o.ls || 0) / 2, Y); x.restore();
-  }
-  function fit(s, maxW, font, size, min = 48) { let z = size; x.save(); x.font = font(z); while (x.measureText(s).width > maxW && z > min) { z -= 2; x.font = font(z); } x.restore(); return z; }
-  // emoji as a die-cut sticker: white outline + drop shadow
-  function sticker(ch, X, Y, size, o = {}) {
-    x.save(); x.translate(X, Y); if (o.rot) x.rotate(o.rot); if (o.scale != null) x.scale(o.scale, o.scale); if (o.flip) x.scale(-1, 1);
-    x.font = `${size}px ${EMO}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-    const r = Math.max(5, size * .06);
-    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 26; x.shadowOffsetX = 0; x.shadowOffsetY = 12; x.fillText(ch, 0, 0);
-    x.shadowBlur = 0; x.shadowColor = '#ffffff';
-    for (let a = 0; a < 16; a++) { x.shadowOffsetX = Math.cos(a * Math.PI / 8) * r; x.shadowOffsetY = Math.sin(a * Math.PI / 8) * r; x.fillText(ch, 0, 0); }
-    x.shadowColor = 'transparent'; x.fillText(ch, 0, 0);
-    x.restore();
-  }
-  function proj(ll, sc, kx, ky, ox, oy) { const p = map.project(ll); return [p.x * sc * kx + ox, p.y * sc * ky + oy]; }
-
   async function frame(f) {
-    const cam = camera(f), flying = !!cam.fly;
-    moveDir = 1; setProgress(cam.t);
-    if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * .25; P.cx[1] += (cam.center[1] - P.cx[1]) * .25; }
-    const driving = P.moving && P.d !== 1 && f >= P.FA && f < P.FA + P.FB;
-    const c = driving ? P.cx : cam.center; if (!driving) P.cx = [...cam.center];
-    map.jumpTo({ center: c, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing, padding: { top: 0, left: 0, right: 0, bottom: 0 } });
-    await waitRender(f);
-    x.clearRect(0, 0, W, H);
-    const sw = mc.width, sh = mc.height, s = Math.max(W / sw, H / sh);
-    x.drawImage(mc, (W - sw * s) / 2, (H - sh * s) / 2, sw * s, sh * s);
-    const sc = W / mc.clientWidth, kx = sw * s / W, ky = sh * s / H, ox = (W - sw * s) / 2, oy = (H - sh * s) / 2;
-    const pj = ll => proj(ll, sc, kx, ky, ox, oy);
-    const g0 = f - P.FA, ub = g0 / P.FB;
-
-    // day-1 flight path
-    if (flying || (P.d === 1 && g0 >= 0 && ub < .3)) {
-      const uu = flying ? cam.fly.e : 1, fa = flying ? 1 : 1 - ub / .3, N = 60, pts = [];
-      for (let i = 0; i <= N * uu; i++) pts.push(pj(gc(PT_FROM, PLACES[0].ll, i / N)));
-      if (pts.length > 1) { x.save(); x.globalAlpha = fa; x.lineCap = 'round'; x.setLineDash([2, 22]); x.lineWidth = 9; x.strokeStyle = '#fff'; x.shadowColor = 'rgba(246,207,122,.9)'; x.shadowBlur = 16; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); x.restore(); }
+    const cam = camera(f), flying = !!cam.fly, g0 = f - P.FA, ub = g0 / P.FB;
+    moveDir = 1;
+    if (flying) {
+      // the app's own 3D plane, flown along a great circle
+      if (curKind !== 'plane') { curKind = 'plane'; travEl.innerHTML = ICONS.plane; }
+      const nx = gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .01));
+      trav.setLngLat(cam.fly.pos); trav.setRotation(brg(cam.fly.pos, nx));
+      const N = 80, pts = []; for (let i = 0; i <= N * cam.fly.e; i++) pts.push(gc(PT_FROM, PLACES[0].ll, i / N)); pts.push(cam.fly.pos);
+      map.getSource('stfly').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts } });
+    } else {
+      setProgress(cam.t);
+      if (P.d === 1) map.setPaintProperty('stfly', 'line-opacity', .95 * clamp(1 - ub / .3, 0, 1));
     }
-
-    // soft vignette + shades behind the text (drawn under the stickers so they stay bright)
-    let g = x.createRadialGradient(W / 2, H / 2, 520, W / 2, H / 2, 1250); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.55)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    g = x.createLinearGradient(0, 0, 0, 680); g.addColorStop(0, 'rgba(3,8,20,.85)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 680);
-    g = x.createLinearGradient(0, H - 740, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(.55, 'rgba(3,8,20,.68)'); g.addColorStop(1, 'rgba(3,8,20,.92)'); x.fillStyle = g; x.fillRect(0, H - 740, W, 740);
-
-    // stickers pop up as the van reaches each place -----------------------------
-    const SLOT = [[-215, -175], [215, -150], [0, -300], [-250, 60], [250, 80]];
-    P.stk.forEach(st => {
-      if (st.born == null) {
-        const reached = P.moving ? cam.t >= st.i - .06 : (g0 >= 8 + st.k * 16);
-        if (reached && f >= P.FA) st.born = f + st.k * 7;
+    if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * .25; P.cx[1] += (cam.center[1] - P.cx[1]) * .25; }
+    const driving = P.moving && P.d !== 1 && g0 >= 0 && g0 < P.FB;
+    const c = driving ? P.cx : cam.center; if (!driving) P.cx = [...cam.center];
+    // keep the vehicle a bit below the middle so the animals have room under the title
+    const PAD = 190, pk = flying ? 0 : f < P.FA ? ease(f / P.FA) : P.d === 1 ? easeOut(clamp(ub / .45, 0, 1)) : 1;
+    document.body.style.setProperty('--vs', flying ? 1.5 : f < P.FA ? lerp(.75, VS, ease(f / P.FA)) : VS);
+    map.jumpTo({ center: c, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing, padding: { top: PAD * pk, left: 0, right: 0, bottom: 0 } });
+    await waitRender(f);
+    // the app's animals: show them as the van reaches each place (and keep them at the destination)
+    let any = false;
+    anEls.forEach(e => {
+      const i = +e.dataset.i; let on = false;
+      if (!flying && f >= P.FA) {
+        if (i === P.to) on = P.moving ? cam.t >= P.to - .05 : g0 >= 12;
+        else if (P.moving && i > P.from && i < P.to) on = Math.abs(cam.t - i) < .22;
       }
-      if (st.born == null || f < st.born) return;
-      const a = f - st.born, pop = back(clamp(a / 13, 0, 1));
-      const [px, py] = pj(PLACES[st.i].ll), so = SLOT[st.k % SLOT.length];
-      // intermediate stops get smaller stickers so the destination stays the star
-      const big = st.i === P.to, size = big ? 150 : 112, kk = big ? 1 : .8;
-      const X = px + so[0] * kk, Y = py + so[1] * kk + Math.sin((f + st.k * 9) / 9) * 9;
-      if (X < -120 || X > W + 120 || Y < -120 || Y > H + 120) return;
-      sticker(st.e, X, Y, size, { scale: Math.max(.01, pop), rot: Math.sin((f + st.k * 13) / 11) * .09 + (st.k % 2 ? .08 : -.08) });
+      e.classList.toggle('show', on); any = any || on;
     });
-
-    // vehicle (sticker style, gently bouncing while it moves) ---------------------
-    const pos = flying ? cam.fly.pos : posAt(cam.t), [vx, vy] = pj(pos);
-    let rot = 0; const kind = flying ? 'plane' : vehicleKind();
-    const movingNow = flying || (P.moving && g0 >= 0 && ub < 1);
-    if (flying) { const nx = pj(gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .01))); rot = Math.atan2(nx[1] - vy, nx[0] - vx) + Math.PI / 4; }
-    else if (P.lastScreen && Math.abs(vx - P.lastScreen[0]) > 0.8) P.flip = vx > P.lastScreen[0];
-    P.lastScreen = [vx, vy];
-    const inIntro = !flying && f < P.FA, vs = inIntro ? lerp(.45, 1, ease(f / P.FA)) : 1;
-    // ground shadow + pulse ring
-    x.save(); const pu = (f % 30) / 30; x.beginPath(); x.ellipse(vx, vy + 46 * vs, (60 + 46 * pu) * vs, (20 + 15 * pu) * vs, 0, 0, Math.PI * 2); x.strokeStyle = `rgba(255,255,255,${.75 * (1 - pu)})`; x.lineWidth = 5; x.stroke();
-    x.beginPath(); x.ellipse(vx, vy + 46 * vs, 56 * vs, 17 * vs, 0, 0, Math.PI * 2); x.fillStyle = 'rgba(0,0,0,.38)'; x.fill(); x.restore();
-    const hop = movingNow && !flying ? Math.abs(Math.sin(f / 3.2)) * 9 : 0, tilt = movingNow && !flying ? Math.sin(f / 3.2) * .045 : 0;
-    sticker(kind === 'train' ? '🚂' : kind === 'plane' ? '✈️' : '🚐', vx, vy - 8 - hop, (flying ? 132 : 138) * vs, { rot: rot + tilt, flip: !flying && P.flip });
-
-    // titles ------------------------------------------------------------------------
-    x.save(); x.globalAlpha = clamp(f / 5 + .4, 0, 1); txt('SRI LANKA 2026', W / 2, SAFE_T + 40, `800 30px ${SANS}`, '#f6cf7a', { ls: 10 }); x.restore();
-    const pop = back(clamp((f + 3) / 11, 0, 1));
-    x.save(); x.translate(W / 2, SAFE_T + 205); x.scale(.8 + .2 * pop, .8 + .2 * pop); txt('Dia ' + P.d, 0, 0, `900 176px ${SERIF}`, '#fff', { blur: 34 }); x.restore();
-    const dt = dateOf(P.d); txt((WD[dt.getDay()] + ' · ' + P.sd).toUpperCase(), W / 2, SAFE_T + 268, `700 30px ${SANS}`, 'rgba(255,255,255,.92)', { ls: 6 });
-    // bottom: one line of where, and on arrival the kicker turns into the tagline
-    const ka = easeOut(clamp((f - 8) / 14, 0, 1)), nz = fit(P.name, W - 180, z => `900 ${z}px ${SERIF}`, 112, 60), ar = ease(cam.arr);
-    x.save(); x.globalAlpha = ka; x.translate(0, (1 - ka) * 26);
-    txt(P.name, W / 2, SAFE_B - 84, `900 ${nz}px ${SERIF}`, '#fff', { blur: 30 });
-    const A = x.globalAlpha;
-    x.globalAlpha = A * (1 - ar); txt(P.kicker, W / 2, SAFE_B - 84 - nz - 8, `italic 500 46px ${SERIF}`, '#f6cf7a');
-    const gz = fit(P.tagline, W - 200, z => `italic 500 ${z}px ${SERIF}`, 52, 36);
-    x.globalAlpha = A * ar; txt(P.tagline, W / 2, SAFE_B - 14 + (1 - ar) * 16, `italic 500 ${gz}px ${SERIF}`, '#f6cf7a');
-    x.restore();
-    return C.toDataURL('image/jpeg', 0.9);
+    document.body.classList.toggle('showan', any);
+    // deterministic CSS animations (bobbing animals, pop-in, marker pulse): advance by video time
+    document.getAnimations().forEach(a => { if (!animT0.has(a)) animT0.set(a, f); try { a.pause(); a.currentTime = (f - animT0.get(a)) * 1000 / FPS; } catch (e) {} });
+    // titles
+    ui.br.style.opacity = clamp(f / 5 + .4, 0, 1);
+    const pop = back(clamp((f + 3) / 11, 0, 1)); ui.dy.style.transform = `scale(${.8 + .2 * pop})`;
+    const ka = easeOut(clamp((f - 8) / 14, 0, 1)), ar = ease(cam.arr);
+    ui.bt.style.opacity = ka; ui.bt.style.transform = `translateY(${(1 - ka) * 13}px)`;
+    ui.kk.style.opacity = 1 - ar; ui.tg.style.opacity = ar; ui.tg.style.transform = `translateY(${(1 - ar) * 8}px)`;
+    await new Promise(r => requestAnimationFrame(r));
+    return true;
   }
   return { plan, frame };
 })();

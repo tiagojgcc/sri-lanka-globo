@@ -46,13 +46,12 @@ with sync_playwright() as p:
             for f in AT:
                 if f < 0: f = info["total"] + f
                 if f < info["total"]:
-                    url = pg.evaluate(f"__S.frame({f})")
-                    open(os.path.join(HERE, f"test_d{d}_f{f}.jpg"), "wb").write(base64.b64decode(url.split(",", 1)[1]))
+                    pg.evaluate(f"__S.frame({f})")
+                    pg.screenshot(path=os.path.join(HERE, f"test_d{d}_f{f}.jpg"), type="jpeg", quality=93)
             continue
         for f in range(0, total, STEP):
-            url = pg.evaluate(f"__S.frame({f})")
-            with open(os.path.join(tmp, f"{f // STEP:04d}.jpg"), "wb") as fh:
-                fh.write(base64.b64decode(url.split(",", 1)[1]))
+            pg.evaluate(f"__S.frame({f})")
+            pg.screenshot(path=os.path.join(tmp, f"{f // STEP:04d}.jpg"), type="jpeg", quality=93)
         print(f"  {total} frames em {time.time()-t0:.0f}s", flush=True)
         if maxf:
             continue
