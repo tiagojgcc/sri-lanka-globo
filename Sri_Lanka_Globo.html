@@ -249,6 +249,10 @@ button:focus-visible,input:focus-visible,#grip:focus-visible{outline:2px solid v
 .mi{display:flex;gap:12px;align-items:center;width:100%;min-height:54px;padding:10px 14px;border:0;border-radius:12px;background:rgba(255,255,255,.06);color:#fff;font-size:15px;text-align:left;cursor:pointer;margin:3px 0}
 .mi>span{font-size:22px;width:28px;text-align:center}.mi small{display:block;color:var(--dim);font-size:11.5px;margin-top:1px}
 .mi:hover{background:rgba(255,199,102,.2)}
+.storybtn{background:linear-gradient(135deg,#f4c45e,#e8833a);color:#1a1205;font-weight:700;min-height:60px}
+.storybtn small{color:rgba(26,18,5,.75)}.storybtn:hover{background:linear-gradient(135deg,#ffd37a,#f0954f)}
+.storebtn2{display:block;width:100%;min-height:52px;margin:10px 0;padding:12px 14px;border:0;border-radius:12px;background:linear-gradient(135deg,#f4c45e,#e8833a);color:#1a1205;font-size:16px;font-weight:700;cursor:pointer}
+.storebtn2:disabled{opacity:.6}
 #dlg{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:14px}
 #dlg.on{display:flex}
 #dlg .box{position:relative;width:min(580px,100%);max-height:90vh;max-height:90dvh;overflow:auto;padding:20px 18px 22px;background:rgba(14,19,30,.98)}
@@ -318,6 +322,7 @@ details.nt{margin-top:10px}details.nt summary{cursor:pointer;font-size:13.5px;pa
 <div id="menu" class="panel">
   <button class="mi" id="miLoc" style="display:none"><span>📍</span><div><b>Parar de mostrar a minha localização</b></div></button>
   <button class="mi" id="miOff"><span>⬇️</span><div><b>Mapas offline</b><small>Descarregar para usar sem internet</small></div></button>
+  <button class="mi storybtn" id="miStory"><span>📲</span><div><b>📲 Story do dia</b><small>Vídeo do dia para partilhar no Instagram</small></div></button>
   <button class="mi" id="miGame"><span>❓</span><div><b>Perguntas de curiosidade</b><small>Para entreter no carro; resposta escondida</small></div></button>
   <button class="mi" id="ter"><span>⛰</span><div><b><em style="font-style:normal">Relevo: desligado</em></b><small>Relevo 3D: mais bonito, mas pesa mais</small></div></button>
 </div>
@@ -856,6 +861,7 @@ function openCard(i){
   if(p.nights)h+=`<span class="chip">🌙 ${p.nights}</span>`;
   if(p.km)h+=`<span class="chip">${p.mode==='rail'?'🚂':'🚗'} ${Math.round(p.km)} km${p.mode==='rail'?' (comboio, aprox.)':''}</span>`;
   h+=`<span class="chip clock">🕒 <span id="clk">${clockStr()}</span> no Sri Lanka · +5h30 vs Portugal</span></div>`;
+  h+=`<button class="storebtn2" id="storyBtn">📲 Story do dia</button>`;
   if(CITY[p.id]&&CITY[p.id].pts.length)h+=`<button class="citybtn" id="cityBtn">🏙 Ver hotel e pontos a ver${CITY[p.id].route.length?' (com trajeto)':''}</button><div id="cityinfo"></div>`;
   h+=`<p class="sum">${p.sum.split('|').join('<br><br>')}</p>`;
   if(p.alert)h+=`<div class="alert">${p.alert}</div>`;
@@ -869,6 +875,7 @@ function openCard(i){
   h+=gameHTML(p.id)+memHTML(p.id);
   $('#body').innerHTML=h;$('#cardscroll').scrollTop=0;
   const cb=$('#cityBtn');if(cb)cb.onclick=()=>toggleCity(i);
+  $('#storyBtn').onclick=()=>shareStory(DAYS.indexOf(p.sd)+1,$('#storyBtn'));
   document.querySelectorAll('.anl div').forEach(el=>el.onclick=()=>showAnimal(i,decodeURIComponent(el.dataset.a)));
   document.querySelectorAll('.anl a').forEach(a=>a.onclick=e=>e.stopPropagation());
   bindCard(p.id);
@@ -1289,6 +1296,25 @@ function openGame(){
   openDlg('❓ Perguntas de curiosidade',h);
 }
 $('#miGame').onclick=openGame;
+function storyDayToday(){let d;try{const t=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Colombo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());d=Math.round((Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10))-Date.UTC(2026,10,29))/864e5)+1;}catch(e){d=1;}return Math.max(1,Math.min(15,d));}
+async function shareStory(d,btn){
+  d=d||storyDayToday();if(!(d>=1))d=storyDayToday();
+  const nn=String(d).padStart(2,'0'),url='stories/dia-'+nn+'.mp4',name='sri-lanka-dia-'+d+'.mp4',old=btn&&btn.innerHTML;
+  if(btn){btn.disabled=true;}toast('A preparar o vídeo do dia '+d+'…',3000);
+  try{
+    const r=await fetch(url);if(!r.ok)throw new Error('http '+r.status);
+    const blob=await r.blob(),file=new File([blob],name,{type:'video/mp4'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:'Sri Lanka · Dia '+d});return;}
+      catch(e){if(e&&e.name==='AbortError')return;}
+    }
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);
+    toast('Guarda o vídeo e partilha no Instagram',6000);
+  }catch(e){toast('Não foi possível obter o vídeo (precisa de internet).',5000);}
+  finally{if(btn){btn.disabled=false;}}
+}
+$('#miStory').onclick=()=>{$('#menu').classList.remove('on');shareStory(0,null);};
 
 function terLabel(){const b=$('#ter');b.classList.toggle('on',terrainWant);b.querySelector('em').textContent='Relevo: '+(terrainWant?'ligado':'desligado');}
 $('#ter').onclick=()=>{terrainWant=!terrainWant;localStorage.setItem('sl_terrain',terrainWant?'1':'0');terLabel();applyTerrain();};
