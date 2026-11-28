@@ -26,7 +26,7 @@ JS = open(os.path.join(HERE, "story_page.js"), encoding="utf-8").read()
 with sync_playwright() as p:
     exe = os.environ.get("CHROME_PATH")
     b = p.chromium.launch(executable_path=exe or None, headless=True, args=["--no-sandbox", "--use-angle=swiftshader", "--use-gl=angle", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
-    pg = b.new_page(viewport={"width": 540, "height": 960}, device_scale_factor=2)
+    pg = b.new_page(viewport={"width": 540, "height": 960}, device_scale_factor=float(os.environ.get("DSF", "2")))
     pg.add_init_script(INIT)
     pg.on("console", lambda m: print("[console]", m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: print("[pageerror]", e))
@@ -34,6 +34,7 @@ with sync_playwright() as p:
     pg.wait_for_function("typeof mapReady!=='undefined' && mapReady", timeout=60000)
     pg.evaluate("begin(true)")
     time.sleep(2)
+    pg.evaluate(f"window.__STEP={STEP}")
     pg.evaluate(JS)
     for d in days:
         info = pg.evaluate(f"__S.plan({d})")

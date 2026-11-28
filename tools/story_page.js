@@ -33,6 +33,7 @@ window.__S = (() => {
   const PT_FROM = [-9.14, 38.72];            // Portugal (illustrative; no airport named)
   const ISLAND = [80.75, 7.75], ZI = 6.55;
   let P = null, V = null, ready = null, curProj = null;
+  const SM = k => 1 - Math.pow(1 - k, window.__STEP || 1);   // per-frame smoothing, corrected when frames are skipped
   // MapLibre's globe projection draws pitched close-ups shifted from map.project(); mercator is exact.
   // So: globe only for the day-1 flight, mercator everywhere else.
   function setProj(t) { if (curProj !== t) { map.setProjection({ type: t }); curProj = t; window.__SLOWONCE = true; } }
@@ -251,7 +252,7 @@ window.__S = (() => {
     { const sat = flying ? .2 : .48; if (P.sat !== sat) { P.sat = sat; try { map.setPaintProperty('sat', 'raster-saturation', sat); } catch (e) {} } }
     moveDir = 1; setProgress(cam.t);
     { const tr = trailAt(cam.t).slice(Math.max(0, P.n0 - 1)); map.getSource('sttoday').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: tr.length > 1 ? tr : [posAt(cam.t), posAt(cam.t)] } }); }
-    if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * .25; P.cx[1] += (cam.center[1] - P.cx[1]) * .25; }
+    if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * SM(.25); P.cx[1] += (cam.center[1] - P.cx[1]) * SM(.25); }
     const driving = P.moving && P.d !== 1 && g0 >= 0 && g0 < P.FB;
     const c = driving ? P.cx : cam.center; if (!driving) P.cx = [...cam.center];
     // vehicle sits slightly below centre; labels/animals get the room above
@@ -288,7 +289,7 @@ window.__S = (() => {
     }
     if (a0 && (Math.abs(a1[0] - a0[0]) + Math.abs(a1[1] - a0[1]) > 1e-7)) {
       const q0 = pj(a0), q1 = pj(a1), scr = Math.atan2(q1[0] - q0[0], -(q1[1] - q0[1])) / R;   // screen heading, clockwise from up
-      const target = scr + cam.bearing; P.head += ((((target - P.head) + 540) % 360) - 180) * (flying ? .6 : .3);
+      const target = scr + cam.bearing; P.head += ((((target - P.head) + 540) % 360) - 180) * SM(flying ? .6 : .3);
     }
     const rel = P.head - cam.bearing;
 
