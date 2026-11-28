@@ -1,40 +1,34 @@
 // Injected into the app page: builds a 1080x1920 Instagram Story frame by frame.
-// v3 concept: a short map trip (the hook) that hands over to a big, slow-zooming
-// photo of the place with a serif title. It is a mood piece, not the itinerary:
-// no stop lists, no km, no times. Everything stays inside the Stories safe zone.
+// v4 concept: "abertura do dia". A playful map-only opener to post before the day's
+// own photos: mini-world (whole island) -> dive to the van -> animals/landmark
+// stickers pop up as it drives -> arrive. No photos, no itinerary lists, no km.
+// Everything stays inside the Stories safe zone (y 280..1570).
 window.__S = (() => {
   const W = 1080, H = 1920, SAFE_T = 280, SAFE_B = 1570;
   const C = document.createElement('canvas'); C.width = W; C.height = H;
   const x = C.getContext('2d');
-  const SNAP = document.createElement('canvas'); SNAP.width = W; SNAP.height = H; let hasSnap = false;
-  const BG = document.createElement('canvas'); BG.width = W; BG.height = H;
   const mc = map.getCanvas();
   const WD = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
   const dateOf = d => new Date(2026, 10, 29 + (d - 1));
   const sdOf = d => { const t = dateOf(d); return t.getDate() + ' ' + (t.getMonth() === 10 ? 'nov' : 'dez'); };
-  // day -> [photo, focus x (0..1) for the portrait crop, title, tagline, map kicker, map name]
-  const SCENE = {
-    1: ['fotos/negombo/1.jpg', .42, 'Negombo', 'Primeira noite no Sri Lanka', 'a caminho do', 'Sri Lanka'],
-    2: ['fotos/sigiriya/1.jpg', .56, 'Sigiriya', 'A Rocha do Leão'],
-    3: ['fotos/polonnaruwa/2.jpg', .5, 'Polonnaruwa', 'A cidade antiga, de bicicleta'],
-    4: ['fotos/kandy/2.jpg', .34, 'Kandy', 'O Templo do Dente'],
-    5: ['fotos/kandy/1.jpg', .5, 'Kandy', 'Capital cultural'],
-    6: ['fotos/train/1.jpg', .5, 'Ella', 'O comboio mais bonito'],
-    7: ['fotos/ella/2.jpg', .45, 'Ella', 'Pontes, chá e montanhas'],
-    8: ['fotos/tissa/1.jpg', .42, 'Tissamaharama', 'Antes do safari'],
-    9: ['fotos/yala/1.jpg', .4, 'Yala', 'Safari de dia inteiro'],
-    10: ['fotos/hiriketiya/3.jpg', .8, 'Hiriketiya', 'Modo praia'],
-    11: ['fotos/mirissa/3.jpg', .5, 'Mirissa', 'Baleias e palmeiras'],
-    12: ['fotos/weligama/1.jpg', .45, 'Weligama', 'Pescadores em palafitas'],
-    13: ['fotos/galle/2.jpg', .72, 'Galle', 'O forte à beira-mar'],
-    14: ['fotos/colombo/2.jpg', .5, 'Colombo', 'O fecho da viagem'],
-    15: ['fotos/galle/3.jpg', .45, 'Até breve', 'Sri Lanka, 15 dias depois', 'a caminho do', 'aeroporto']
+  // stickers per place (animals come from the app's own ANIM list)
+  const STK = {
+    cmb: [], negombo: ['🏖️', '⛵'], sigiriya: ['🦁', '🐒'], polonnaruwa: ['🚲', '🐒', '🛕'], dambulla: ['🐒', '🛕'],
+    kandy: ['🛕', '🦇'], ne: ['🍵', '⛰️'], nanuoya: ['🚂'], ella: ['🌉', '🍃', '⛰️'], tissa: ['🦚', '🌅'],
+    yala: ['🐆', '🐘', '🐊'], hiriketiya: ['🐢', '🏄', '🌴'], mirissa: ['🐋', '🌴'], weligama: ['🎣', '🏄'],
+    galle: ['🏰', '🌅'], colombo: ['🏙️', '🛍️'], cmb2: ['✈️']
   };
-  const imgCache = {};
-  const loadImg = src => imgCache[src] || (imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }));
+  // day -> [name shown, tagline shown on arrival, kicker while travelling]
+  const TXT = {
+    1: ['Sri Lanka', 'Chegámos!', 'a caminho do'], 2: ['Sigiriya', 'A Rocha do Leão'], 3: ['Polonnaruwa', 'A cidade antiga, de bicicleta'],
+    4: ['Kandy', 'Capital cultural'], 5: ['Kandy', 'Capital cultural'], 6: ['Ella', 'No comboio mais bonito'],
+    7: ['Ella', 'Pontes, chá e montanhas'], 8: ['Tissamaharama', 'Véspera de safari'], 9: ['Yala & Hiriketiya', 'Do safari à praia'],
+    10: ['Hiriketiya', 'Modo praia'], 11: ['Mirissa', 'Baleias e palmeiras'], 12: ['Weligama', 'Pescadores em palafitas'],
+    13: ['Galle & Colombo', 'Do forte à capital'], 14: ['Colombo', 'O fecho da viagem'], 15: ['Até breve', 'Sri Lanka, 15 dias depois', 'último dia']
+  };
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const easeOut = t => 1 - Math.pow(1 - t, 3);
-  const back = t => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const back = t => { const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   let P = null, fontsReady = null;
@@ -44,6 +38,7 @@ window.__S = (() => {
     return fontsReady = Promise.all([mk('900', 'normal', '900-normal'), mk('700', 'normal', '700-normal'), mk('500', 'italic', '500-italic'), mk('700', 'italic', '700-italic')]);
   }
   const SERIF = 'Playfair,"DejaVu Serif",serif', SANS = '"Inter Display",Inter,"Segoe UI",system-ui,sans-serif';
+  const EMO = '"Noto Color Emoji","Segoe UI Emoji","Apple Color Emoji",sans-serif';
 
   const R = Math.PI / 180;
   function gc(a, b, t) {
@@ -56,8 +51,8 @@ window.__S = (() => {
     const Z = A * Math.sin(p1) + B * Math.sin(p2);
     return [Math.atan2(Y, X) / R, Math.atan2(Z, Math.sqrt(X * X + Y * Y)) / R];
   }
-  const PT_FROM = [-9.14, 38.72]; // Portugal (illustrative; no airport named)
-  const XF = 16, FPH = 126;
+  const PT_FROM = [-9.14, 38.72];      // Portugal (illustrative; no airport named)
+  const ISLAND = [80.75, 7.75], ZI = 6.55;   // "mini-world": whole island in frame
 
   async function plan(d) {
     await fonts();
@@ -67,52 +62,54 @@ window.__S = (() => {
     if (to < 0) { PLACES.forEach((p, i) => { if (DAYS.indexOf(p.sd) < di) to = i; }); from = to; }
     else { from = to; for (let i = to; i >= 0; i--) { if (PLACES[i].sd === sd) from = i - 1; else break; } from = Math.max(0, from); }
     if (d === 1) { from = 0; to = 1; }
-    const km = kmAt(to) - kmAt(from), moving = to > from, sc = SCENE[d];
-    const photo = await loadImg(sc[0]);
-    const FLY = d === 1 ? 114 : 0;
-    const FM = FLY + (d === 1 ? 62 : moving ? clamp(Math.round(92 + km * 0.36), 104, 146) : 78);
-    P = { d, sd, from, to, km, moving, photo, focus: sc[1], title: sc[2], tagline: sc[3],
-      kicker: sc[4] || (moving ? 'a caminho de' : 'mais um dia em'), mapName: sc[5] || sc[2],
-      FLY, FM, total: FM + FPH, zT: clamp(11.2 - 1.1 * Math.log2(Math.max(km, 4) / 5), 7.2, 10.2), cx: null, flip: false, lastScreen: null };
-    hasSnap = false;
-    // blurred, darkened backdrop for the photo scene (built once per day)
-    const b = BG.getContext('2d'); b.save(); b.fillStyle = '#050b18'; b.fillRect(0, 0, W, H);
-    if (photo) { const k = Math.max(W / photo.width, H / photo.height) * 1.25; b.filter = 'blur(42px) brightness(.5) saturate(1.25)'; b.drawImage(photo, (W - photo.width * k) / 2, (H - photo.height * k) / 2, photo.width * k, photo.height * k); }
-    b.restore();
+    const km = kmAt(to) - kmAt(from), moving = to > from, tx = TXT[d];
+    // phases: A = mini-world intro (or flight on day 1), B = drive / orbit, C = arrival hold
+    const FA = d === 1 ? 114 : 40, FB = d === 1 ? 70 : moving ? clamp(Math.round(120 + km * 0.42), 132, 180) : 126, FC = 44;
+    // stickers: [placeIndex, emoji, slot]; they pop when the van reaches that place
+    const stk = [];
+    for (let i = (moving ? from + 1 : to); i <= to; i++) (STK[PLACES[i].id] || []).forEach((e, k) => stk.push({ i, e, k, n: (STK[PLACES[i].id] || []).length }));
+    P = { d, sd, from, to, km, moving, name: tx[0], tagline: tx[1], kicker: tx[2] || (moving ? 'a caminho de' : 'mais um dia em'),
+      FA, FB, FC, total: FA + FB + FC, stk, zT: clamp(11.0 - 1.1 * Math.log2(Math.max(km, 4) / 5), 7.3, 10.0), cx: null, flip: false, lastScreen: null };
     exitCity(true); closeCard(); token++; map.stop();
-    try { map.setPaintProperty('sat', 'raster-brightness-min', .12); map.setPaintProperty('sat', 'raster-saturation', .28); map.setPaintProperty('sat', 'raster-contrast', .12); } catch (e) {}
-    return { total: P.total, map: FM, from, to, km: Math.round(km), title: P.title };
+    try { map.setPaintProperty('sat', 'raster-brightness-min', .13); map.setPaintProperty('sat', 'raster-saturation', .32); map.setPaintProperty('sat', 'raster-contrast', .12); } catch (e) {}
+    return { total: P.total, from, to, km: Math.round(km), name: P.name, stickers: stk.map(s => s.e).join('') };
   }
 
+  // returns camera + t (route progress) + arrival factor
   function camera(f) {
-    const { from, to, moving, zT, d, FLY, FM } = P;
-    const zStop = stopZoom(PLACES[to]);
-    if (f < FLY) {
-      const u = f / FLY, e = easeOut(Math.min(1, u * 1.04)) * .35 + u * .65, pos = gc(PT_FROM, PLACES[0].ll, e);
-      const dz = clamp((u - .76) / .24, 0, 1);
-      return { t: 0, center: pos, zoom: lerp(2.9, 6.2, ease(dz)), pitch: lerp(8, 30, ease(dz)), bearing: 0, fly: { u, e, pos } };
+    const { from, to, moving, zT, d, FA, FB, FC } = P;
+    const zStop = Math.min(stopZoom(PLACES[to]), 11.6);
+    if (f < FA) {
+      const u = f / FA;
+      if (d === 1) {
+        const e = easeOut(Math.min(1, u * 1.04)) * .35 + u * .65, pos = gc(PT_FROM, PLACES[0].ll, e), dz = clamp((u - .76) / .24, 0, 1);
+        return { t: 0, center: pos, zoom: lerp(2.9, 6.2, ease(dz)), pitch: lerp(8, 30, ease(dz)), bearing: 0, fly: { e, pos }, arr: 0 };
+      }
+      // mini-world: the whole island, then dive to today's starting point
+      const e = ease(u), s = posAt(from);
+      return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, moving ? zStop - .4 : zStop - 1, e), pitch: lerp(12, 50, e), bearing: lerp(0, bearingFor(from), e), arr: 0 };
     }
-    const u = (f - FLY) / Math.max(1, FM - FLY - 1);
-    let t, center, zoom, pitch, bearing;
-    if (moving) {
-      const e = ease(u); t = from + (to - from) * e; center = posAt(t);
-      const out = Math.max(0, Math.min(1, Math.sin(Math.PI * Math.min(1, u * 1.08)) * 2.0));
-      zoom = zStop + (zT - zStop) * out + 0.25 * u; pitch = 52 - 20 * out;
-      const b0 = bearingFor(from), b1 = bearingFor(to); bearing = b0 + (((b1 - b0 + 540) % 360) - 180) * ease(u);
-      if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.2, zoom, k); pitch = lerp(30, pitch, k); bearing = lerp(0, bearing, k); }
-    } else {
-      t = to; center = posAt(to); zoom = zStop - .7 + 1.5 * easeOut(u); bearing = bearingFor(to) - 25 + 55 * u; pitch = 50 + 8 * u;
+    const g = f - FA;
+    if (g < FB) {
+      const u = g / FB;
+      if (moving) {
+        const e = ease(u), t = from + (to - from) * e, out = Math.max(0, Math.min(1, Math.sin(Math.PI * u) * 2.0));
+        let zoom = lerp(zStop - .4, zStop, u) + (zT - zStop) * out, pitch = 50 - 16 * out;
+        const b0 = bearingFor(from), b1 = bearingFor(to); let bearing = b0 + (((b1 - b0 + 540) % 360) - 180) * ease(u);
+        if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.2, zoom, k); pitch = lerp(30, pitch, k); bearing = lerp(0, bearing, k); }
+        return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .9) / .1, 0, 1) };
+      }
+      return { t: to, center: posAt(to), zoom: zStop - 1 + 1.0 * easeOut(u), pitch: 50 + 6 * u, bearing: bearingFor(to) + 70 * u, arr: clamp((u - .25) / .2, 0, 1) };
     }
-    return { t, center, zoom, pitch, bearing };
+    const u = (g - FB) / FC;
+    return { t: to, center: posAt(to), zoom: zStop + .3 * easeOut(u), pitch: moving ? 50 : 56, bearing: bearingFor(to) + (moving ? 0 : 70) + 16 * u, arr: 1 };
   }
 
   function waitIdle() {
     return new Promise(r => { let done = false; const fin = () => { if (done) return; done = true; clearTimeout(to); r(); }; const to = setTimeout(fin, 8000); map.once('idle', fin); map.triggerRepaint(); });
   }
   function waitRender(f) {
-    // first frames (and sampled test frames) wait for full idle; in sequence, wait until
-    // tiles are reported loaded on two consecutive renders
-    if (window.__SLOW || f < 2) return waitIdle();
+    if (window.__SLOW || f < 2) return waitIdle().then(() => new Promise(r => { const t0 = performance.now(); const ck = () => (map.areTilesLoaded() || performance.now() - t0 > 12000) ? waitIdle().then(r) : setTimeout(ck, 150); ck(); }));
     return new Promise(r => {
       const t0 = performance.now(); let ok = 0, n = 0;
       const step = () => { n++; ok = map.areTilesLoaded() ? ok + 1 : 0; if ((ok >= 2 && n >= 2) || performance.now() - t0 > 8000) return r(); map.once('render', step); map.triggerRepaint(); };
@@ -121,115 +118,97 @@ window.__S = (() => {
   }
 
   // ---------- drawing helpers ----------
-  function rr(x0, y0, w, h, r) { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + h, r); x.arcTo(x0 + w, y0 + h, x0, y0 + h, r); x.arcTo(x0, y0 + h, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); }
   function txt(s, X, Y, font, color, o = {}) {
-    x.save(); x.font = font; x.textAlign = o.align || 'center'; x.textBaseline = 'alphabetic';
-    x.letterSpacing = (o.ls || 0) + 'px';
-    if (o.shadow !== false) { x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = o.blur || 24; x.shadowOffsetY = 4; }
+    x.save(); x.font = font; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.letterSpacing = (o.ls || 0) + 'px';
+    x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = o.blur || 24; x.shadowOffsetY = 4;
     x.fillStyle = color; x.fillText(s, X + (o.ls || 0) / 2, Y); x.restore();
   }
   function fit(s, maxW, font, size, min = 48) { let z = size; x.save(); x.font = font(z); while (x.measureText(s).width > maxW && z > min) { z -= 2; x.font = font(z); } x.restore(); return z; }
-  function emoji(ch, X, Y, size, rot = 0, flip = false) {
-    x.save(); x.translate(X, Y); if (rot) x.rotate(rot); if (flip) x.scale(-1, 1);
-    x.globalAlpha = 1; x.fillStyle = '#ffffff';
-    x.font = `${size}px "Noto Color Emoji","Segoe UI Emoji","Apple Color Emoji",sans-serif`;
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, 0, 0); x.restore();
-  }
-  function marker(X, Y, fr, kind, rot, flip) {
-    const pu = (fr % 34) / 34;
-    x.save();
-    x.beginPath(); x.arc(X, Y, 72 + 50 * pu, 0, Math.PI * 2); x.strokeStyle = `rgba(255,255,255,${.7 * (1 - pu)})`; x.lineWidth = 5; x.stroke();
-    x.beginPath(); x.arc(X, Y, 76, 0, Math.PI * 2); x.fillStyle = '#ffffff'; x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 30; x.shadowOffsetY = 8; x.fill();
+  // emoji as a die-cut sticker: white outline + drop shadow
+  function sticker(ch, X, Y, size, o = {}) {
+    x.save(); x.translate(X, Y); if (o.rot) x.rotate(o.rot); if (o.scale != null) x.scale(o.scale, o.scale); if (o.flip) x.scale(-1, 1);
+    x.font = `${size}px ${EMO}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+    const r = Math.max(5, size * .06);
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 26; x.shadowOffsetX = 0; x.shadowOffsetY = 12; x.fillText(ch, 0, 0);
+    x.shadowBlur = 0; x.shadowColor = '#ffffff';
+    for (let a = 0; a < 16; a++) { x.shadowOffsetX = Math.cos(a * Math.PI / 8) * r; x.shadowOffsetY = Math.sin(a * Math.PI / 8) * r; x.fillText(ch, 0, 0); }
+    x.shadowColor = 'transparent'; x.fillText(ch, 0, 0);
     x.restore();
-    emoji(kind === 'train' ? '🚆' : kind === 'plane' ? '✈️' : '🚐', X, Y + 4, 92, rot, flip);
   }
   function proj(ll, sc, kx, ky, ox, oy) { const p = map.project(ll); return [p.x * sc * kx + ox, p.y * sc * ky + oy]; }
-  function brand(a) { x.save(); x.globalAlpha = a; txt('SRI LANKA 2026', W / 2, SAFE_T + 40, `800 30px ${SANS}`, '#f6cf7a', { ls: 10 }); x.restore(); }
 
-  async function mapFrame(f) {
-    const cam = camera(f), flying = f < P.FLY;
+  async function frame(f) {
+    const cam = camera(f), flying = !!cam.fly;
     moveDir = 1; setProgress(cam.t);
     if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * .25; P.cx[1] += (cam.center[1] - P.cx[1]) * .25; }
-    const c = (P.d === 1 || !P.moving) ? cam.center : P.cx;
+    const driving = P.moving && P.d !== 1 && f >= P.FA && f < P.FA + P.FB;
+    const c = driving ? P.cx : cam.center; if (!driving) P.cx = [...cam.center];
     map.jumpTo({ center: c, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing, padding: { top: 0, left: 0, right: 0, bottom: 0 } });
     await waitRender(f);
     x.clearRect(0, 0, W, H);
     const sw = mc.width, sh = mc.height, s = Math.max(W / sw, H / sh);
     x.drawImage(mc, (W - sw * s) / 2, (H - sh * s) / 2, sw * s, sh * s);
     const sc = W / mc.clientWidth, kx = sw * s / W, ky = sh * s / H, ox = (W - sw * s) / 2, oy = (H - sh * s) / 2;
-    // flight path
-    const u2 = (f - P.FLY) / Math.max(1, P.FM - P.FLY);
-    if (flying || (P.d === 1 && u2 < .3)) {
-      const uu = flying ? cam.fly.e : 1, fa = flying ? 1 : 1 - u2 / .3, N = 60, pts = [];
-      for (let i = 0; i <= N * uu; i++) pts.push(proj(gc(PT_FROM, PLACES[0].ll, i / N), sc, kx, ky, ox, oy));
+    const pj = ll => proj(ll, sc, kx, ky, ox, oy);
+    const g0 = f - P.FA, ub = g0 / P.FB;
+
+    // day-1 flight path
+    if (flying || (P.d === 1 && g0 >= 0 && ub < .3)) {
+      const uu = flying ? cam.fly.e : 1, fa = flying ? 1 : 1 - ub / .3, N = 60, pts = [];
+      for (let i = 0; i <= N * uu; i++) pts.push(pj(gc(PT_FROM, PLACES[0].ll, i / N)));
       if (pts.length > 1) { x.save(); x.globalAlpha = fa; x.lineCap = 'round'; x.setLineDash([2, 22]); x.lineWidth = 9; x.strokeStyle = '#fff'; x.shadowColor = 'rgba(246,207,122,.9)'; x.shadowBlur = 16; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); x.restore(); }
     }
-    // vehicle
-    const pos = flying ? cam.fly.pos : posAt(cam.t), [vx, vy] = proj(pos, sc, kx, ky, ox, oy);
+
+    // soft vignette + shades behind the text (drawn under the stickers so they stay bright)
+    let g = x.createRadialGradient(W / 2, H / 2, 520, W / 2, H / 2, 1250); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.55)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    g = x.createLinearGradient(0, 0, 0, 680); g.addColorStop(0, 'rgba(3,8,20,.85)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 680);
+    g = x.createLinearGradient(0, H - 740, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(.55, 'rgba(3,8,20,.68)'); g.addColorStop(1, 'rgba(3,8,20,.92)'); x.fillStyle = g; x.fillRect(0, H - 740, W, 740);
+
+    // stickers pop up as the van reaches each place -----------------------------
+    const SLOT = [[-215, -175], [215, -150], [0, -300], [-250, 60], [250, 80]];
+    P.stk.forEach(st => {
+      if (st.born == null) {
+        const reached = P.moving ? cam.t >= st.i - .06 : (g0 >= 8 + st.k * 16);
+        if (reached && f >= P.FA) st.born = f + st.k * 7;
+      }
+      if (st.born == null || f < st.born) return;
+      const a = f - st.born, pop = back(clamp(a / 13, 0, 1));
+      const [px, py] = pj(PLACES[st.i].ll), so = SLOT[st.k % SLOT.length];
+      // intermediate stops get smaller stickers so the destination stays the star
+      const big = st.i === P.to, size = big ? 150 : 112, kk = big ? 1 : .8;
+      const X = px + so[0] * kk, Y = py + so[1] * kk + Math.sin((f + st.k * 9) / 9) * 9;
+      if (X < -120 || X > W + 120 || Y < -120 || Y > H + 120) return;
+      sticker(st.e, X, Y, size, { scale: Math.max(.01, pop), rot: Math.sin((f + st.k * 13) / 11) * .09 + (st.k % 2 ? .08 : -.08) });
+    });
+
+    // vehicle (sticker style, gently bouncing while it moves) ---------------------
+    const pos = flying ? cam.fly.pos : posAt(cam.t), [vx, vy] = pj(pos);
     let rot = 0; const kind = flying ? 'plane' : vehicleKind();
-    if (flying) { const nx = proj(gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .01)), sc, kx, ky, ox, oy); rot = Math.atan2(nx[1] - vy, nx[0] - vx) + Math.PI / 4; }
+    const movingNow = flying || (P.moving && g0 >= 0 && ub < 1);
+    if (flying) { const nx = pj(gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .01))); rot = Math.atan2(nx[1] - vy, nx[0] - vx) + Math.PI / 4; }
     else if (P.lastScreen && Math.abs(vx - P.lastScreen[0]) > 0.8) P.flip = vx > P.lastScreen[0];
     P.lastScreen = [vx, vy];
-    marker(vx, vy, f, kind, rot, !flying && P.flip);
-    // cinematic vignette + soft top/bottom shade for the text
-    let g = x.createRadialGradient(W / 2, H / 2, 500, W / 2, H / 2, 1250); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.6)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    g = x.createLinearGradient(0, 0, 0, 700); g.addColorStop(0, 'rgba(3,8,20,.85)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 700);
-    g = x.createLinearGradient(0, H - 760, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(.55, 'rgba(3,8,20,.7)'); g.addColorStop(1, 'rgba(3,8,20,.92)'); x.fillStyle = g; x.fillRect(0, H - 760, W, 760);
-    // hook: "Dia N" lands on frame 0
-    brand(clamp(f / 5 + .4, 0, 1));
+    const inIntro = !flying && f < P.FA, vs = inIntro ? lerp(.45, 1, ease(f / P.FA)) : 1;
+    // ground shadow + pulse ring
+    x.save(); const pu = (f % 30) / 30; x.beginPath(); x.ellipse(vx, vy + 46 * vs, (60 + 46 * pu) * vs, (20 + 15 * pu) * vs, 0, 0, Math.PI * 2); x.strokeStyle = `rgba(255,255,255,${.75 * (1 - pu)})`; x.lineWidth = 5; x.stroke();
+    x.beginPath(); x.ellipse(vx, vy + 46 * vs, 56 * vs, 17 * vs, 0, 0, Math.PI * 2); x.fillStyle = 'rgba(0,0,0,.38)'; x.fill(); x.restore();
+    const hop = movingNow && !flying ? Math.abs(Math.sin(f / 3.2)) * 9 : 0, tilt = movingNow && !flying ? Math.sin(f / 3.2) * .045 : 0;
+    sticker(kind === 'train' ? '🚂' : kind === 'plane' ? '✈️' : '🚐', vx, vy - 8 - hop, (flying ? 132 : 138) * vs, { rot: rot + tilt, flip: !flying && P.flip });
+
+    // titles ------------------------------------------------------------------------
+    x.save(); x.globalAlpha = clamp(f / 5 + .4, 0, 1); txt('SRI LANKA 2026', W / 2, SAFE_T + 40, `800 30px ${SANS}`, '#f6cf7a', { ls: 10 }); x.restore();
     const pop = back(clamp((f + 3) / 11, 0, 1));
     x.save(); x.translate(W / 2, SAFE_T + 205); x.scale(.8 + .2 * pop, .8 + .2 * pop); txt('Dia ' + P.d, 0, 0, `900 176px ${SERIF}`, '#fff', { blur: 34 }); x.restore();
-    const dt = dateOf(P.d); txt((WD[dt.getDay()] + ' · ' + P.sd).toUpperCase(), W / 2, SAFE_T + 268, `700 30px ${SANS}`, 'rgba(255,255,255,.9)', { ls: 6 });
-    // where we are heading (one line, no itinerary)
-    const ka = easeOut(clamp((f - 6) / 14, 0, 1)); x.save(); x.globalAlpha = ka; x.translate(0, (1 - ka) * 26);
-    const nz = fit(P.mapName, W - 180, z => `700 ${z}px ${SERIF}`, 96, 56);
-    txt(P.kicker, W / 2, SAFE_B - nz - 22, `italic 500 46px ${SERIF}`, '#f6cf7a');
-    txt(P.mapName, W / 2, SAFE_B - 10, `700 ${nz}px ${SERIF}`, '#fff', { blur: 30 });
+    const dt = dateOf(P.d); txt((WD[dt.getDay()] + ' · ' + P.sd).toUpperCase(), W / 2, SAFE_T + 268, `700 30px ${SANS}`, 'rgba(255,255,255,.92)', { ls: 6 });
+    // bottom: one line of where, and on arrival the kicker turns into the tagline
+    const ka = easeOut(clamp((f - 8) / 14, 0, 1)), nz = fit(P.name, W - 180, z => `900 ${z}px ${SERIF}`, 112, 60), ar = ease(cam.arr);
+    x.save(); x.globalAlpha = ka; x.translate(0, (1 - ka) * 26);
+    txt(P.name, W / 2, SAFE_B - 84, `900 ${nz}px ${SERIF}`, '#fff', { blur: 30 });
+    const A = x.globalAlpha;
+    x.globalAlpha = A * (1 - ar); txt(P.kicker, W / 2, SAFE_B - 84 - nz - 8, `italic 500 46px ${SERIF}`, '#f6cf7a');
+    const gz = fit(P.tagline, W - 200, z => `italic 500 ${z}px ${SERIF}`, 52, 36);
+    x.globalAlpha = A * ar; txt(P.tagline, W / 2, SAFE_B - 14 + (1 - ar) * 16, `italic 500 ${gz}px ${SERIF}`, '#f6cf7a');
     x.restore();
-  }
-
-  function photoFrame(v) {
-    const xa = ease(clamp(v / XF, 0, 1));
-    x.clearRect(0, 0, W, H);
-    // outgoing map
-    if (hasSnap && xa < 1) { x.save(); const k = 1 + .06 * xa; x.translate(W / 2, H / 2); x.scale(k, k); x.drawImage(SNAP, -W / 2, -H / 2); x.restore(); }
-    else { x.fillStyle = '#050b18'; x.fillRect(0, 0, W, H); }
-    x.save(); x.globalAlpha = xa;
-    const bk = 1.02 + .05 * v / FPH; x.translate(W / 2, H / 2); x.scale(bk, bk); x.drawImage(BG, -W / 2, -H / 2);
-    x.restore();
-    brand(xa);
-    // photo card (portrait, slow Ken Burns)
-    const ca = clamp((v - 2) / 18, 0, 1), ce = back(ca);
-    const cw = 940, ch = 1150, cx0 = (W - cw) / 2, cy0 = SAFE_T + 96 + (1 - ce) * 260, im = P.photo;
-    x.save(); x.globalAlpha = clamp(ca * 2.2, 0, 1);
-    x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 60; x.shadowOffsetY = 24; rr(cx0, cy0, cw, ch, 44); x.fillStyle = '#0b1220'; x.fill(); x.restore();
-    x.save(); rr(cx0, cy0, cw, ch, 44); x.clip();
-    if (im) {
-      const kb = v / FPH, k = Math.max(cw / im.width, ch / im.height) * (1.03 + .09 * kb);
-      const ovx = im.width * k - cw, ovy = im.height * k - ch, fx = clamp(P.focus + .04 * (kb - .5), 0, 1);
-      x.drawImage(im, cx0 - ovx * fx, cy0 - ovy * .5, im.width * k, im.height * k);
-    }
-    const g = x.createLinearGradient(0, cy0 + ch - 620, 0, cy0 + ch); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(.6, 'rgba(3,8,20,.62)'); g.addColorStop(1, 'rgba(3,8,20,.9)');
-    x.fillStyle = g; x.fillRect(cx0, cy0 + ch - 620, cw, 620);
-    x.restore();
-    // day pill on the card
-    const pl = 'DIA ' + P.d + ' / 15'; x.save(); x.font = `800 28px ${SANS}`; x.letterSpacing = '4px'; const pw = x.measureText(pl).width + 56;
-    rr(cx0 + 36, cy0 + 36, pw, 62, 31); x.fillStyle = 'rgba(255,255,255,.94)'; x.fill(); x.fillStyle = '#0b1220'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(pl, cx0 + 36 + 28, cy0 + 36 + 33); x.restore();
-    // title + tagline, staggered
-    const by = cy0 + ch, A = x.globalAlpha;
-    const t1 = easeOut(clamp((v - 14) / 16, 0, 1)), t2 = easeOut(clamp((v - 22) / 16, 0, 1)), t3 = easeOut(clamp((v - 30) / 16, 0, 1));
-    const tz = fit(P.title, cw - 120, z => `900 ${z}px ${SERIF}`, 136, 70);
-    const dt = dateOf(P.d);
-    x.save(); x.globalAlpha = A * t1; txt((WD[dt.getDay()] + ' · ' + P.sd).toUpperCase(), W / 2, by - 196 - tz * .78 + (1 - t1) * 20, `700 28px ${SANS}`, '#f6cf7a', { ls: 7 }); x.restore();
-    x.save(); x.globalAlpha = A * t2; txt(P.title, W / 2, by - 170 + (1 - t2) * 34, `900 ${tz}px ${SERIF}`, '#fff', { blur: 30 }); x.restore();
-    const gz = fit(P.tagline, cw - 120, z => `italic 500 ${z}px ${SERIF}`, 50, 34);
-    x.save(); x.globalAlpha = A * t3; txt(P.tagline, W / 2, by - 88 + (1 - t3) * 24, `italic 500 ${gz}px ${SERIF}`, 'rgba(255,255,255,.95)'); x.restore();
-    x.restore();
-  }
-
-  async function frame(f) {
-    if (f < P.FM) { await mapFrame(f); if (f === P.FM - 1) { SNAP.getContext('2d').drawImage(C, 0, 0); hasSnap = true; } }
-    else photoFrame(f - P.FM);
     return C.toDataURL('image/jpeg', 0.9);
   }
   return { plan, frame };
