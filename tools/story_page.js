@@ -196,9 +196,10 @@ window.__S = (() => {
     if (g < FB) {
       const u = g / FB;
       if (moving) {
-        // quick start, soft stop; on the rail day the time is split evenly between road and rail
-        const e2 = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, e = lerp(u, e2, .75), rs = RAIL_I - 1;
-        const t = (from < rs && to >= RAIL_I) ? (e < .5 ? lerp(from, rs, e / .5) : lerp(rs, to, (e - .5) / .5)) : from + (to - from) * e;
+        // one calm, continuous move: constant speed measured in km (not in stops), with a short soft start and stop
+        const A = .1, B = .16, N = 1 - A / 2 - B / 2, sv = u < A ? (u * u / (2 * A)) / N : u <= 1 - B ? (A / 2 + (u - A)) / N : (N - (1 - u) * (1 - u) / (2 * B)) / N;
+        let kmT = clamp(sv, 0, 1) * P.km, t = to;
+        for (let i = from; i < to; i++) { const seg = PLACES[i + 1].km || 0; if (kmT <= seg || i === to - 1) { t = i + (seg > 0 ? clamp(kmT / seg, 0, 1) : 1); break; } kmT -= seg; }
         let zoom = zStop, pitch = 57;
         const b0 = bearingFor(from), b1 = bearingFor(to); let bearing = b0 + (((b1 - b0 + 540) % 360) - 180) * ease(u);
         if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.4, zoom, k); pitch = lerp(34, pitch, k); bearing = lerp(0, bearing, k); }
@@ -294,7 +295,7 @@ window.__S = (() => {
     const rel = P.head - cam.bearing;
 
     // pins + labels ---------------------------------------------------------------
-    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 300 : kind === 'train' ? lerp(165, 128, cam.fitE || 0) : vbase) * vscale;
+    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 300 : kind === 'train' ? lerp(165, 96, cam.fitE || 0) : vbase) * vscale;
     const labels = [];
     PLACES.forEach((p, i) => {
       if (p.type === 'air' && i !== P.from && i !== P.to) return;
