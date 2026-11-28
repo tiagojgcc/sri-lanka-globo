@@ -35,17 +35,17 @@ window.__S = (() => {
   let P = null, V = null, ready = null;
 
   // ---------- 3D vehicles (three.js, offscreen) ----------
-  const VSZ = 1200, COVER = 5, PXU = VSZ / COVER;   // offscreen 3D canvas: 5x5 scene units, 240 px per unit
+  const PXU = 240, VSZ_T = 1200, VSZ_S = 660;   // offscreen 3D canvas: 5x5 scene units, 240 px per unit
   async function setup3d() {
     const T = await import('/tools/vendor/three.module.js');
     const { GLTFLoader } = await import('/tools/vendor/GLTFLoader.js');
     const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(VSZ, VSZ, false); renderer.setPixelRatio(1); renderer.setClearColor(0x000000, 0);
+    renderer.setSize(VSZ_S, VSZ_S, false); renderer.setPixelRatio(1); renderer.setClearColor(0x000000, 0);
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene();
     scene.add(new T.HemisphereLight(0xffffff, 0x6b7a8c, 1.5));
     const sun = new T.DirectionalLight(0xfff2dc, 2.6); sun.position.set(-2.2, 4.2, 1.6); sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0005;
+    sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 5; sun.shadow.bias = -0.0005;
     Object.assign(sun.shadow.camera, { left: -3.4, right: 3.4, top: 3.4, bottom: -3.4, near: .1, far: 16 }); scene.add(sun);
     const ground = new T.Mesh(new T.PlaneGeometry(16, 16), new T.ShadowMaterial({ opacity: .42 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
@@ -116,14 +116,15 @@ window.__S = (() => {
   const yawOf = (rel, pitch) => { const a = rel * R; return Math.atan2(Math.sin(a), -Math.cos(a) / Math.max(.3, Math.cos(clamp(pitch, 0, 70) * R))); };
   // render the current vehicle; `items` (train only) = [{x, z, yaw}] per unit in scene units. returns canvas + ground point
   function renderVehicle(kind, rel, pitch, alt = 0, bank = 0, items = null) {
-    const { T, renderer, scene, cam, holder, kinds, units } = V, D = COVER / (2 * Math.tan(11 * R)), p = clamp(pitch, 0, 70) * R;
+    const { T, renderer, scene, cam, holder, kinds, units } = V, VSZ = items ? VSZ_T : VSZ_S, D = (VSZ / PXU) / (2 * Math.tan(11 * R)), p = clamp(pitch, 0, 70) * R;
+    if (V.size !== VSZ) { renderer.setSize(VSZ, VSZ, false); V.size = VSZ; }
     cam.position.set(0, D * Math.cos(p), D * Math.sin(p)); cam.up.set(0, 1, -0.0001); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
     Object.entries(kinds).forEach(([k, o]) => o.visible = k === kind);
     units.forEach((u, i) => { const it = items && items[i]; u.visible = !!it; if (it) { u.position.set(it.x, 0, it.z); u.rotation.set(0, it.yaw, 0); } });
     if (kinds[kind]) { holder.rotation.set(0, yawOf(rel, pitch), 0); const o = kinds[kind]; o.position.y = alt; o.rotation.z = bank; }
     renderer.render(scene, cam);
     const g = new T.Vector3(0, 0, 0).project(cam);
-    return { cv: renderer.domElement, gx: (g.x * .5 + .5) * VSZ, gy: (-g.y * .5 + .5) * VSZ };
+    return { cv: renderer.domElement, sz: VSZ, gx: (g.x * .5 + .5) * VSZ, gy: (-g.y * .5 + .5) * VSZ };
   }
 
   function setup() { return ready || (ready = (async () => { V = await setup3d(); await document.fonts.load(`800 30px "Inter Display"`); travEl.style.display = 'none'; })()); }
@@ -279,7 +280,7 @@ window.__S = (() => {
       });
     }
     const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items);
-    x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, VSZ * kk, VSZ * kk);
+    x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, vr.sz * kk, vr.sz * kk);
     labels.forEach(l => pill(l[0], l[1], l[2], l[3]));
 
     // animals of the destination pop up on arrival (the app's own list) -------------
