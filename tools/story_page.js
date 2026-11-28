@@ -127,7 +127,9 @@ window.__S = (() => {
     return { cv: renderer.domElement, sz: VSZ, gx: (g.x * .5 + .5) * VSZ, gy: (-g.y * .5 + .5) * VSZ };
   }
 
-  function setup() { return ready || (ready = (async () => { V = await setup3d(); await document.fonts.load(`800 30px "Inter Display"`); travEl.style.display = 'none'; })()); }
+  function setup() { return ready || (ready = (async () => { V = await setup3d(); await document.fonts.load(`800 30px "Inter Display"`); travEl.style.display = 'none';
+    // no 3D relief while filming: it shifts draped lines away from the projected vehicle position in the hills
+    try { applyTerrain = () => {}; map.setTerrain(null); } catch (e) {} })()); }
 
   async function plan(d) {
     await setup();
