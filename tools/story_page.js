@@ -35,7 +35,7 @@ window.__S = (() => {
   let P = null, V = null, ready = null;
 
   // ---------- 3D vehicles (three.js, offscreen) ----------
-  const VSZ = 760;
+  const VSZ = 1200, COVER = 5, PXU = VSZ / COVER;   // offscreen 3D canvas: 5x5 scene units, 240 px per unit
   async function setup3d() {
     const T = await import('/tools/vendor/three.module.js');
     const { GLTFLoader } = await import('/tools/vendor/GLTFLoader.js');
@@ -46,8 +46,8 @@ window.__S = (() => {
     scene.add(new T.HemisphereLight(0xffffff, 0x6b7a8c, 1.5));
     const sun = new T.DirectionalLight(0xfff2dc, 2.6); sun.position.set(-2.2, 4.2, 1.6); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0005;
-    Object.assign(sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: .1, far: 14 }); scene.add(sun);
-    const ground = new T.Mesh(new T.PlaneGeometry(12, 12), new T.ShadowMaterial({ opacity: .42 }));
+    Object.assign(sun.shadow.camera, { left: -3.4, right: 3.4, top: 3.4, bottom: -3.4, near: .1, far: 16 }); scene.add(sun);
+    const ground = new T.Mesh(new T.PlaneGeometry(16, 16), new T.ShadowMaterial({ opacity: .42 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
     const cam = new T.PerspectiveCamera(22, 1, .1, 60);
     const loader = new GLTFLoader();
@@ -61,21 +61,35 @@ window.__S = (() => {
       return out;
     }
     const van = norm(await load('/tools/models/van.glb'));
+    // repaint the van white (tourist van): recolour the saturated body paint in its texture, keep glass/tyres/lights
+    { const done = new Map();
+      van.traverse(o => { if (!o.isMesh || !o.material || !o.material.map) return; const src = o.material.map;
+        if (!done.has(src)) { const im = src.image, cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0);
+          const d = c2.getImageData(0, 0, cv.width, cv.height), a = d.data;
+          for (let i = 0; i < a.length; i += 4) { const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+            let h = 0; if (mx !== mn) { h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4; h = (h * 60 + 360) % 360; }
+            if (h > 195 && h < 300 && mx > .3) { if (sat > .36) { const v = Math.round(255 * (.86 + .14 * mx)); a[i] = v; a[i + 1] = v; a[i + 2] = Math.min(255, v + 3); } else if (sat > .1 && mx > .5) { a[i] = 34; a[i + 1] = 48; a[i + 2] = 72; } } }
+          c2.putImageData(d, 0, 0); const t = new T.CanvasTexture(cv); t.flipY = src.flipY; t.colorSpace = src.colorSpace; t.wrapS = src.wrapS; t.wrapT = src.wrapT; t.magFilter = src.magFilter; t.minFilter = src.minFilter; done.set(src, t); }
+        o.material = o.material.clone(); o.material.map = done.get(src); o.material.needsUpdate = true; }); }
     const loco = norm(await load('/tools/models/train-diesel-a.glb'));
-    // blue passenger carriages (Sri Lanka's hill-country train), modelled here
+    // blue passenger carriages (Sri Lanka's hill-country train), modelled here: each one is its own
+    // unit so the train bends along the track
     const mkCar = () => {
       const g = new T.Group(), M = (c, r = .6) => new T.MeshStandardMaterial({ color: c, roughness: r });
-      const add = (geo, mat, px, py, pz) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; g.add(m); };
-      add(new T.BoxGeometry(.3, .26, .94), M(0x1d56b8), 0, .23, 0);            // body
-      add(new T.BoxGeometry(.305, .05, .945), M(0xf2f4f7), 0, .14, 0);          // white stripe
-      add(new T.BoxGeometry(.31, .09, .8), M(0x13233f, .3), 0, .27, 0);         // windows
-      add(new T.BoxGeometry(.27, .05, .9), M(0xaeb7c4), 0, .385, 0);            // roof
-      [-.3, .3].forEach(z => add(new T.BoxGeometry(.26, .1, .2), M(0x23272e), 0, .05, z)); // bogies
+      const add = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
+      const blue = M(0x1c57b5), white = M(0xf3f5f8), glass = M(0x101c30, .25), roof = M(0xc9d0da, .5), dark = M(0x22262d), steel = M(0x5b6470, .4);
+      add(new T.BoxGeometry(.3, .25, .92), blue, 0, .245, 0);                                   // body
+      add(new T.BoxGeometry(.304, .045, .924), white, 0, .2, 0);                                // waist stripe
+      add(new T.BoxGeometry(.27, .035, .91), roof, 0, .387, 0); add(new T.BoxGeometry(.19, .03, .88), roof, 0, .415, 0);   // stepped roof
+      for (let k = 0; k < 6; k++) { const z = -.33 + k * .132; [-1, 1].forEach(sd => add(new T.BoxGeometry(.006, .075, .092), glass, sd * .151, .295, z)); } // windows
+      [-.425, .425].forEach(z => [-1, 1].forEach(sd => add(new T.BoxGeometry(.006, .17, .05), white, sd * .151, .235, z)));   // doors
+      [-1, 1].forEach(e => add(new T.BoxGeometry(.2, .15, .01), dark, 0, .25, e * .462));       // gangway ends
+      add(new T.BoxGeometry(.24, .05, .86), dark, 0, .1, 0);                                    // underframe
+      [-.3, .3].forEach(z => { add(new T.BoxGeometry(.25, .05, .19), steel, 0, .06, z); [-.055, .055].forEach(dz => [-1, 1].forEach(sd => add(new T.CylinderGeometry(.04, .04, .02, 14), dark, sd * .125, .04, z + dz, 0, 0, Math.PI / 2))); });
       return g;
     };
-    const car1 = mkCar(), car2 = mkCar();
-    const train = new T.Group(); loco.position.z = .98; car1.position.z = 0; car2.position.z = -.98; train.add(loco, car1, car2); train.scale.setScalar(.62);
-    train.userData.wheels = [];
+    const TS = .7, NCAR = 4, units = [loco]; for (let i = 0; i < NCAR; i++) units.push(mkCar());
+    units.forEach(u => { u.scale.setScalar(TS); u.visible = false; scene.add(u); });
     // airliner, modelled here (clean low-poly, white with a blue tail)
     const plane = new T.Group();
     {
@@ -95,17 +109,18 @@ window.__S = (() => {
       plane.scale.setScalar(1.25);
     }
     const holder = new T.Group(); scene.add(holder);
-    const kinds = { car: van, train, plane }; Object.values(kinds).forEach(o => { o.visible = false; holder.add(o); });
-    return { T, renderer, scene, cam, holder, kinds, van, origin: [VSZ / 2, VSZ / 2] };
+    const kinds = { car: van, plane }; Object.values(kinds).forEach(o => { o.visible = false; holder.add(o); });
+    return { T, renderer, scene, cam, holder, kinds, van, units, TS };
   }
-  // render vehicle `kind`, heading `rel` (deg clockwise from screen-up), map pitch, wheel spin; returns canvas + ground point
-  function renderVehicle(kind, rel, pitch, spin, alt = 0, bank = 0) {
-    const { T, renderer, scene, cam, holder, kinds } = V, D = 7.2, p = clamp(pitch, 0, 70) * R;
+  // yaw (three.js) for a heading given on screen (deg clockwise from screen-up), corrected for the map pitch
+  const yawOf = (rel, pitch) => { const a = rel * R; return Math.atan2(Math.sin(a), -Math.cos(a) / Math.max(.3, Math.cos(clamp(pitch, 0, 70) * R))); };
+  // render the current vehicle; `items` (train only) = [{x, z, yaw}] per unit in scene units. returns canvas + ground point
+  function renderVehicle(kind, rel, pitch, alt = 0, bank = 0, items = null) {
+    const { T, renderer, scene, cam, holder, kinds, units } = V, D = COVER / (2 * Math.tan(11 * R)), p = clamp(pitch, 0, 70) * R;
     cam.position.set(0, D * Math.cos(p), D * Math.sin(p)); cam.up.set(0, 1, -0.0001); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
     Object.entries(kinds).forEach(([k, o]) => o.visible = k === kind);
-    const a = rel * R; holder.rotation.set(0, Math.atan2(Math.sin(a), -Math.cos(a)), 0);
-    const o = kinds[kind]; o.position.y = alt; o.rotation.z = bank;
-    (V.van.userData.wheels || []).forEach(w => w.rotation.x = spin);
+    units.forEach((u, i) => { const it = items && items[i]; u.visible = !!it; if (it) { u.position.set(it.x, 0, it.z); u.rotation.set(0, it.yaw, 0); } });
+    if (kinds[kind]) { holder.rotation.set(0, yawOf(rel, pitch), 0); const o = kinds[kind]; o.position.y = alt; o.rotation.z = bank; }
     renderer.render(scene, cam);
     const g = new T.Vector3(0, 0, 0).project(cam);
     return { cv: renderer.domElement, gx: (g.x * .5 + .5) * VSZ, gy: (-g.y * .5 + .5) * VSZ };
@@ -227,7 +242,7 @@ window.__S = (() => {
     const rel = P.head - cam.bearing;
 
     // pins + labels ---------------------------------------------------------------
-    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, VLEN = 285 * vscale;
+    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, VLEN = (flying ? 300 : 205) * vscale;
     const labels = [];
     PLACES.forEach((p, i) => {
       if (p.type === 'air' && i !== P.from && i !== P.to) return;
@@ -248,8 +263,22 @@ window.__S = (() => {
     // the 3D vehicle ---------------------------------------------------------------
     const movingNow = flying || (P.moving && g0 >= 0 && ub < 1);
     const alt = flying ? .32 + .03 * Math.sin(f / 9) : 0, bank = flying ? Math.sin(f / 14) * .08 : 0;
-    const vr = renderVehicle(kind, rel, cam.pitch, f * (movingNow ? .55 : 0), alt, bank);
-    const kk = VLEN / (VSZ / 2.72);                                         // draw scale so that vehicle length == VLEN px
+    const kk = VLEN / PXU;                                                  // draw scale: 1 scene unit == VLEN px
+    let items = null;
+    if (kind === 'train') {
+      // every unit sits on the track on its own: loco at the head, carriages trailing along the line
+      const rp = PLACES[RAIL_I], fr = clamp(cam.t - (RAIL_I - 1), 0, 1), d = fr * rp.len, cp = Math.max(.3, Math.cos(clamp(cam.pitch, 0, 70) * R));
+      // local scale (output px per km) measured on the track itself, so spacing is right at any zoom/pitch
+      const dA = clamp(d, .6, rp.len), pA = pj(pointAt(rp, dA / rp.len)), pB = pj(pointAt(rp, (dA - .6) / rp.len));
+      const pxkm = Math.max(1, Math.hypot(pA[0] - pB[0], pA[1] - pB[1]) / .6), step = VLEN * V.TS * 1.03 / pxkm;
+      items = V.units.map((u, i) => {
+        const d2 = d - i * step; if (i && d2 <= 0) return null;
+        const q = pj(pointAt(rp, clamp(d2 / rp.len, 0, 1))), qa = pj(pointAt(rp, clamp((d2 + step * .35) / rp.len, 0, 1))), qb = pj(pointAt(rp, clamp((d2 - step * .35) / rp.len, 0, 1)));
+        const hx = qa[0] - qb[0], hy = qa[1] - qb[1], yaw = (Math.abs(hx) + Math.abs(hy) > .5) ? Math.atan2(hx, hy / cp) : yawOf(rel, cam.pitch);
+        return { x: (q[0] - vx) / VLEN, z: (q[1] - vy) / VLEN / cp, yaw };
+      });
+    }
+    const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items);
     x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, VSZ * kk, VSZ * kk);
     labels.forEach(l => pill(l[0], l[1], l[2], l[3]));
 
