@@ -32,6 +32,29 @@ window.__S = (() => {
   }
   const PT_FROM = [-9.14, 38.72];            // Portugal (illustrative; no airport named)
   const ISLAND = [80.75, 7.75], ZI = 6.55;
+  // day -> the sight to show on arrival: [photo, subject x, subject y (fractions), label, one dry line, glyph]
+  // photos and crops were checked one by one; labels name what the photo really shows
+  const SCENE = {
+    1: ['fotos/negombo/2.jpg', .74, .68, 'Lagoa de Negombo', 'Aterrámos. Primeira paragem: praia.', '✈️'],
+    2: ['fotos/sigiriya/1.jpg', .49, .5, 'Rocha de Sigiriya', '1200 degraus. Dizem que vale a pena.', 'rock'],
+    3: ['fotos/polonnaruwa/2.jpg', .52, .52, 'Buda de Gal Vihara', 'Budas talhados na rocha. E macacos por todo o lado.', 'stupa'],
+    4: ['fotos/dambulla/1.jpg', .52, .4, 'Templo Dourado de Dambulla', 'Um templo dourado. À noite, Kandy.', '🛕'],
+    5: ['fotos/kandy/2.jpg', .42, .3, 'Templo do Dente', 'Hoje ninguém conduz.', '🛕'],
+    6: ['fotos/nuwaraeliya/1.jpg', .4, .7, 'Plantações de chá', 'O comboio de que toda a gente fala.', '🚂'],
+    7: ['fotos/ella/3.jpg', .35, .45, 'Ponte dos Nove Arcos', 'Ella: ponte, chá e pernas a doer.', 'bridge'],
+    8: ['fotos/tissa/1.jpg', .43, .48, 'Lago de Tissa', 'Deitar cedo. Amanhã há safari.', 'stupa'],
+    9: ['fotos/animais/leopard/2.jpg', .52, .55, 'Leopardo de Yala', 'Leopardos de manhã, praia à tarde.', '🐆'],
+    10: ['fotos/hiriketiya/2.jpg', .55, .5, 'Baía de Dickwella', 'Plano para hoje: nenhum.', '🏄'],
+    11: ['fotos/mirissa/3.jpg', .45, .45, 'Colina dos Coqueiros', 'À procura de baleias.', '🐋'],
+    12: ['fotos/weligama/1.jpg', .68, .48, 'Pescadores em estacas', 'Pescadores em estacas.', '🎣'],
+    13: ['fotos/galle/1.jpg', .49, .45, 'Farol de Galle', 'Galle. Os portugueses estiveram cá primeiro.', 'lighthouse'],
+    14: ['fotos/colombo/2.jpg', .62, .5, 'Mesquita Vermelha', 'Colombo, o último dia a sério.', 'skyline'],
+    15: ['fotos/colombo/5.jpg', .5, .35, 'Regresso a casa', 'Voltamos. Contra vontade.', '✈️']
+  };
+  const imgCache = {}, loadImg = src => imgCache[src] || (imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }));
+  function findCredit(path) { let hit = null; const walk = o => { if (hit || !o || typeof o !== 'object') return; if (o.f === path && o.a) { hit = o; return; } (Array.isArray(o) ? o : Object.values(o)).forEach(walk); }; try { walk(CREDITS); walk(EXTRA); } catch (e) {} return hit; }
+  const SNAP = document.createElement('canvas'); SNAP.width = W; SNAP.height = H; let hasSnap = false;
+  const FPR = 84;                             // frames of the closing "print" scene (map is frozen under it)
   let P = null, V = null, ready = null, curProj = null;
   const SM = k => 1 - Math.pow(1 - k, window.__STEP || 1);   // per-frame smoothing, corrected when frames are skipped
   // MapLibre's globe projection draws pitched close-ups shifted from map.project(); mercator is exact.
@@ -98,7 +121,7 @@ window.__S = (() => {
       [-.3, .3].forEach(z => { add(new T.BoxGeometry(.25, .05, .19), steel, 0, .06, z); [-.055, .055].forEach(dz => [-1, 1].forEach(sd => add(new T.CylinderGeometry(.04, .04, .02, 14), dark, sd * .125, .04, z + dz, 0, 0, Math.PI / 2))); });
       return g;
     };
-    const TS = .46, LS = .58, NCAR = 3, units = [loco]; for (let i = 0; i < NCAR; i++) units.push(mkCar());
+    const TS = .46, LS = .58, NCAR = 2, units = [loco]; for (let i = 0; i < NCAR; i++) units.push(mkCar());
     units.forEach((u, i) => { if (i) u.scale.setScalar(TS); else u.scale.set(LS, LS * .92, LS * 1.3); u.visible = false; scene.add(u); });
     // airliner, modelled here (clean low-poly, white with a blue tail)
     const plane = new T.Group();
@@ -151,9 +174,9 @@ window.__S = (() => {
     else { from = to; for (let i = to; i >= 0; i--) { if (PLACES[i].sd === sd) from = i - 1; else break; } from = Math.max(0, from); }
     if (d === 1) { from = 0; to = 1; }
     const km = kmAt(to) - kmAt(from), moving = to > from;
-    const FA = d === 1 ? 120 : 38, FB = d === 1 ? 72 : moving ? clamp(Math.round(126 + km * 0.42), 138, 186) : 104, FC = 46;
+    const FA = d === 1 ? 112 : 30, FB = d === 1 ? 62 : moving ? 138 : 96, FC = 28;     // same travel time every day => same calm pace
     const animals = (ANIM[PLACES[to].id] || []).map(a => a[0]);
-    P = { d, sd, from, to, km, moving, FA, FB, FC, total: FA + FB + FC, animals, zT: clamp(11.9 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.5, 10.6), cx: null, head: bearingFor(from) + 40, lastT: null };
+    P = { d, sd, from, to, km, moving, FA, FB, FC, FPs: FA + FB + FC, total: FA + FB + FC + FPR, animals, zT: clamp(11.9 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.5, 10.6), cx: null, head: bearingFor(from) + 40, lastT: null };
     exitCity(true); closeCard(); token++; map.stop(); setProj('mercator');
     // end framing: the whole leg of the day
     if (moving) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const acc = q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); };
@@ -162,10 +185,12 @@ window.__S = (() => {
       const my = la => Math.log(Math.tan(Math.PI / 4 + la * R / 2)), dxw = Math.max(1e-6, (x1 - x0) / 360), dyw = Math.max(1e-6, (my(y1) - my(y0)) / (2 * Math.PI));
       const z = Math.log2(Math.min(350 / (dxw * 512), 370 / (dyw * 512))), cy = (2 * Math.atan(Math.exp((my(y0) + my(y1)) / 2)) - Math.PI / 2) / R;
       // drive close behind the vehicle (leg >= ~1400 px long on screen); pull back to the whole leg only at the end
-      P.zD = clamp(z + 1.9, 9.2, 12); P.fit = { center: [(x0 + x1) / 2, cy], zoom: Math.min(z, P.zD - .5) };
       const pxkm = zz => Math.pow(2, zz) * 512 / (40075 * Math.cos(PLACES[to].ll[1] * R)) * 2;      // output px per km
+      // one travel zoom per day, chosen so the route is ~2100 px long on screen: the same screen speed every day
+      P.zD = clamp(Math.log2(2100 / (km * pxkm(0))), 9.6, 12.2); P.fit = { center: [(x0 + x1) / 2, cy], zoom: Math.min(z, P.zD - .5) };
       P.vDrive = clamp(.18 * km * pxkm(P.zD), 80, 138); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 88, 108); }
     else { P.zD = Math.min(stopZoom(PLACES[to]), 11.6); P.vDrive = P.vEnd = 125; }
+    { const sc = SCENE[d]; hasSnap = false; P.photo = await loadImg(sc[0]); P.sc = sc; const cr = findCredit(sc[0]); P.credit = cr ? 'Foto: ' + cr.a.replace(/\s*\(.*$/, '') + ' · ' + cr.l : ''; }
     // today's leg is the bright line; earlier days are a thin, dim one
     if (!map.getSource('sttoday')) {
       map.addSource('sttoday', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [PLACES[0].ll, PLACES[0].ll] } } });
@@ -190,7 +215,7 @@ window.__S = (() => {
         return { t: 0, center: pos, zoom: lerp(3.1, 6.4, ease(dz)), pitch: lerp(18, 34, ease(dz)), bearing: 0, fly: { e: Math.min(1, e), pos, u }, arr: 0 };
       }
       const e = ease(u), s = posAt(from);
-      return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, zStop - (moving ? 0 : .3), e), pitch: lerp(14, 57, e), bearing: lerp(0, bearingFor(from), e), arr: 0, intro: e };
+      return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, zStop - (moving ? 0 : .3), e), pitch: lerp(14, moving ? 52 : 46, e), bearing: lerp(0, bearingFor(to), e), arr: 0, intro: e };
     }
     const g = f - FA;
     if (g < FB) {
@@ -200,19 +225,18 @@ window.__S = (() => {
         const A = .1, B = .16, N = 1 - A / 2 - B / 2, sv = u < A ? (u * u / (2 * A)) / N : u <= 1 - B ? (A / 2 + (u - A)) / N : (N - (1 - u) * (1 - u) / (2 * B)) / N;
         let kmT = clamp(sv, 0, 1) * P.km, t = to;
         for (let i = from; i < to; i++) { const seg = PLACES[i + 1].km || 0; if (kmT <= seg || i === to - 1) { t = i + (seg > 0 ? clamp(kmT / seg, 0, 1) : 1); break; } kmT -= seg; }
-        let zoom = zStop, pitch = 57;
-        const b0 = bearingFor(from), b1 = bearingFor(to); let bearing = b0 + (((b1 - b0 + 540) % 360) - 180) * ease(u);
+        let zoom = zStop, pitch = 52, bearing = bearingFor(to);       // no zoom or bearing change while travelling
         if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.4, zoom, k); pitch = lerp(34, pitch, k); bearing = lerp(0, bearing, k); }
         return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .93) / .07, 0, 1) };
       }
-      return { t: to, center: posAt(to), zoom: zStop - .9 + .9 * easeOut(u), pitch: 46 + 4 * u, bearing: bearingFor(to) + 55 * u, arr: clamp((u - .18) / .12, 0, 1) };
+      return { t: to, center: posAt(to), zoom: zStop - .3 + .45 * u, pitch: 46 + 3 * u, bearing: bearingFor(to) + 20 * u, arr: clamp((u - .55) / .12, 0, 1) };
     }
-    const u = (g - FB) / FC;
-    if (moving && P.fit) { // pull back to show the whole leg, then hold
-      const e = ease(clamp(u / .8, 0, 1)), c0 = posAt(to), b1 = bearingFor(to);
-      return { t: to, center: [lerp(c0[0], P.fit.center[0], e), lerp(c0[1], P.fit.center[1], e)], zoom: lerp(zStop, P.fit.zoom, e), pitch: lerp(57, 42, e), bearing: b1 * (1 - e), arr: 1, padTop: lerp(65, 70, e), fitE: e };
+    const u = clamp((g - FB) / FC, 0, 1);
+    if (moving && P.fit) { // pull back to show the whole leg
+      const e = ease(u), c0 = posAt(to), b1 = bearingFor(to);
+      return { t: to, center: [lerp(c0[0], P.fit.center[0], e), lerp(c0[1], P.fit.center[1], e)], zoom: lerp(zStop, P.fit.zoom, e), pitch: lerp(52, 40, e), bearing: b1 * (1 - e), arr: 1, padTop: lerp(65, 70, e), fitE: e };
     }
-    return { t: to, center: posAt(to), zoom: zStop + .22 * easeOut(u), pitch: moving ? 46 : 50, bearing: bearingFor(to) + (moving ? 0 : 55) + 12 * u, arr: 1 };
+    return { t: to, center: posAt(to), zoom: zStop + .15 + .1 * easeOut(u), pitch: 49, bearing: bearingFor(to) + (moving ? 0 : 20) + 5 * u, arr: 1 };
   }
 
   function waitIdle() {
@@ -247,7 +271,7 @@ window.__S = (() => {
     x.beginPath(); x.arc(X, Y, r * .52, 0, Math.PI * 2); x.fillStyle = col; x.fill(); x.restore();
   }
 
-  async function frame(f) {
+  async function mapFrame(f) {
     const cam = camera(f), flying = !!cam.fly, g0 = f - P.FA, ub = g0 / P.FB;
     setProj(flying ? 'globe' : 'mercator');
     { const sat = flying ? .2 : .48; if (P.sat !== sat) { P.sat = sat; try { map.setPaintProperty('sat', 'raster-saturation', sat); } catch (e) {} } }
@@ -303,7 +327,7 @@ window.__S = (() => {
       const onLeg = i >= P.from && i <= P.to, isEnd = i === P.to, isStart = i === P.from && P.moving;
       if (!onLeg) { x.save(); x.globalAlpha = .55; pin(px, py, 9, '#93a4bd'); x.restore(); return; }
       const nxp = (!isEnd && !isStart && i + 1 < P.to) ? pj(PLACES[i + 1].ll) : null, twin = nxp && Math.hypot(nxp[0] - px, nxp[1] - py) < 130;
-      if ((Math.hypot(px - vx, py - vy) > 70 || f < P.FA) && !(twin && (cam.fitE || 0) > .3)) pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
+      if ((Math.hypot(px - vx, py - vy) > 70 || f < P.FA || !P.moving) && !(twin && (cam.fitE || 0) > .3)) pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
       if (flying && i !== 0) return;
       // label sits just above its pin (with a stem); it rises above the vehicle while the vehicle is on the pin
       const dv = Math.hypot(px - vx, py - vy), near = clamp(1 - dv / 200, 0, 1), up = lerp(62, 150, ease(near));
@@ -320,17 +344,11 @@ window.__S = (() => {
         if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: [px, py] }]);
         return;
       }
-      // intermediate stops: named while the vehicle passes, and again (small, under the pin) in the final overview
-      const nx = i + 1 < P.to ? pj(PLACES[i + 1].ll) : null, crowded = nx && Math.hypot(nx[0] - px, nx[1] - py) < 130;
-      const la = Math.max(clamp(1.7 - Math.abs(cam.t - i) * 4, 0, 1), fe > .5 && !crowded ? (fe - .5) * 2 : 0);
-      if (la > .5 && !crowded && py > 470) labels.push([nameOf(p), px, fe > .5 ? py + 46 : py - up, { size: fe > .5 ? 28 : 32, alpha: 1, clamp: true }]);
     });
     if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0] - 150, a[1] + 120, { size: 36, clamp: true, stem: [a[0], a[1]] }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', b[0], b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: cam.fly.u > .42 ? 1 : 0, clamp: true }]); }
 
     labels.forEach(l => { if (l[3].stem) pill(l[0], l[1], l[2], Object.assign({}, l[3], { only: 'stem' })); });   // leader lines go under the vehicle
-    // arrival pulse on the destination pin (under the vehicle)
-    if (cam.arr > 0 && P.arrF == null) P.arrF = f;
-    if (P.arrF != null && !flying) { const q = pj(PLACES[P.to].ll); [0, 13].forEach(k => { const a = (f - P.arrF - k) / 28; if (a <= 0 || a >= 1) return; x.save(); x.beginPath(); x.ellipse(q[0], q[1], lerp(26, 150, easeOut(a)), lerp(26, 150, easeOut(a)) * .72, 0, 0, Math.PI * 2); x.strokeStyle = `rgba(255,122,26,${.85 * (1 - a)})`; x.lineWidth = 6; x.stroke(); x.restore(); }); }
+    if (cam.arr > 0 && P.arrF == null) P.arrF = f; else if (cam.arr === 0) P.arrF = null;
 
     // the 3D vehicle ---------------------------------------------------------------
     const movingNow = flying || (P.moving && g0 >= 0 && ub < 1);
@@ -364,21 +382,19 @@ window.__S = (() => {
         items.push({ x: (X - vx) / VLEN, z: (Y - vy) / VLEN / cp, yaw: Math.atan2(hx, hy / cp) });
       });
     }
-    const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items);
-    x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, vr.sz * kk, vr.sz * kk);
+    if (flying || P.moving) { const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items); x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, vr.sz * kk, vr.sz * kk); }
     labels.forEach(l => pill(l[0], l[1], l[2], Object.assign({}, l[3], { only: 'pill' })));
 
-    // animals of the destination pop up on arrival (the app's own list) -------------
-    if (cam.arr > 0 && P.arrF == null) P.arrF = f;
-    if (P.animals.length && cam.arr > 0 && !flying) {
-      const n = P.animals.length, L = P.destLabel || pj(PLACES[P.to].ll);
-      P.animals.forEach((e, i) => {
-        const a = f - P.arrF - 5 - i * 5; if (a < 0) return;
-        const pop = back(clamp(a / 11, 0, 1)), X = L[0] + (i - (n - 1) / 2) * 92, Y = L[1] + (L[2] ? 92 : -92) + Math.sin((f + i * 11) / 10) * 4;
-        x.save(); x.translate(X, Y); x.scale(pop, pop); x.font = `74px ${EMO}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-        x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 16; x.shadowOffsetY = 6; x.fillText(e, 0, 0); x.restore();
-      });
-    } else if (cam.arr === 0) P.arrF = null;
+    // the sight of the day pops up as a pin when we arrive
+    if (P.arrF != null && !flying) {
+      const q = pj(PLACES[P.to].ll), a = f - P.arrF, pop = back(clamp(a / 12, 0, 1)), L = P.destLabel;
+      // the pin sits next to the destination label (never on top of it), pointing at the place
+      const gx = L ? clamp(L[0], 90, W - 90) : q[0], gy = L ? L[1] + (L[2] ? 118 : -128) : q[1] - 150;
+      x.save(); x.translate(gx, gy); x.scale(pop, pop);
+      x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 22; x.shadowOffsetY = 8;
+      x.fillStyle = '#ff6b1a'; x.beginPath(); x.arc(0, 0, 54, 0, Math.PI * 2); x.fill(); x.shadowColor = 'transparent'; x.lineWidth = 5; x.strokeStyle = '#fff'; x.stroke();
+      glyph(P.sc[5]); x.restore();
+    }
 
     // header + km counter (the only texts besides the pins) -----------------------
     const dt = dateOf(P.d), ha = clamp(f / 6 + .5, 0, 1), hp = back(clamp((f + 4) / 12, 0, 1));
@@ -386,11 +402,62 @@ window.__S = (() => {
     pill('DIA ' + P.d, 0, 0, { size: 50, weight: 900, padX: 36, bg: '#ff7a1a', fg: '#fff', alpha: ha, ls: 2 }); x.restore();
     x.save(); x.globalAlpha = ha; x.font = `700 32px ${SANS}`; x.letterSpacing = '3px'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 14;
     x.fillText((WDS[dt.getDay()] + ' · ' + P.sd).toUpperCase() + ' · SRI LANKA', W / 2 + 1.5, SAFE_T + 148); x.restore();
-    if (P.moving && g0 >= 0) {
-      const kmNow = Math.round(clamp(kmAt(cam.t) - kmAt(P.from), 0, P.km));
-      const kp = P.arrF != null ? 1 + .12 * Math.sin(Math.PI * clamp((f - P.arrF) / 9, 0, 1)) : 1;
-      pill(kmNow + ' km', W / 2, SAFE_B - 50, { size: 44 * kp, weight: 800, padX: 34, bg: 'rgba(12,20,36,.82)', fg: '#fff', alpha: clamp(g0 / 10, 0, 1) });
+  }
+
+  // white glyphs (drawn at the origin, to sit inside a 54 px disc)
+  const glyphCache = {};
+  function glyph(g) {
+    x.save(); x.fillStyle = '#fff'; x.strokeStyle = '#fff'; x.lineJoin = 'round'; x.lineCap = 'round';
+    if (g === 'rock') { x.beginPath(); x.moveTo(-34, 24); x.lineTo(-26, -6); x.lineTo(-20, -18); x.lineTo(18, -22); x.lineTo(26, -8); x.lineTo(34, 24); x.closePath(); x.fill(); x.fillRect(-38, 24, 76, 6); }
+    else if (g === 'stupa') { x.beginPath(); x.arc(0, 12, 26, Math.PI, 0); x.closePath(); x.fill(); x.fillRect(-32, 12, 64, 8); x.fillRect(-36, 20, 72, 7); x.fillRect(-9, -22, 18, 10); x.beginPath(); x.moveTo(-6, -22); x.lineTo(0, -40); x.lineTo(6, -22); x.closePath(); x.fill(); }
+    else if (g === 'bridge') { x.fillRect(-38, -16, 76, 9); x.beginPath(); x.rect(-38, -7, 76, 34); [-25, 0, 25].forEach(cx => { x.moveTo(cx + 9, 27); x.lineTo(cx + 9, 6); x.arc(cx, 6, 9, 0, Math.PI, true); x.lineTo(cx - 9, 27); x.closePath(); }); x.fill('evenodd'); }
+    else if (g === 'lighthouse') { x.beginPath(); x.moveTo(-12, 28); x.lineTo(-7, -12); x.lineTo(7, -12); x.lineTo(12, 28); x.closePath(); x.fill(); x.fillRect(-11, -24, 22, 12); x.beginPath(); x.moveTo(-9, -24); x.lineTo(0, -36); x.lineTo(9, -24); x.closePath(); x.fill(); x.fillRect(-24, 28, 48, 6); x.lineWidth = 4; x.beginPath(); x.moveTo(14, -18); x.lineTo(34, -26); x.moveTo(14, -18); x.lineTo(34, -10); x.moveTo(-14, -18); x.lineTo(-34, -26); x.moveTo(-14, -18); x.lineTo(-34, -10); x.stroke(); }
+    else if (g === 'skyline') { x.fillRect(-32, -4, 16, 30); x.fillRect(-12, -26, 18, 52); x.fillRect(10, -12, 20, 38); x.fillRect(-38, 26, 76, 5); }
+    else {   // an emoji turned into a flat white silhouette
+      let c = glyphCache[g];
+      if (!c) { c = glyphCache[g] = document.createElement('canvas'); c.width = c.height = 128; const k = c.getContext('2d'); k.font = `84px ${EMO}`; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(g, 64, 68); k.globalCompositeOperation = 'source-in'; k.fillStyle = '#fff'; k.fillRect(0, 0, 128, 128); }
+      x.drawImage(c, -42, -42, 84, 84);
     }
+    x.restore();
+  }
+
+  // closing scene: a photo "print" of the day's sight lands on the frozen map, with blank prints behind it
+  // (the pile the travellers' own photos continue), then one dry line and the hand-off
+  function printFrame(v) {
+    const sc = P.sc, im = P.photo, PW = 700, PH = 875, B = 16, CAP = 124, CW = PW + 2 * B, CH = PH + B + CAP, cx = W / 2, cy = 968;
+    x.clearRect(0, 0, W, H); x.drawImage(SNAP, 0, 0);
+    x.fillStyle = `rgba(11,15,20,${.5 * ease(clamp(v / 18, 0, 1))})`; x.fillRect(0, 0, W, H);
+    const rise = 1 - Math.pow(1 - clamp(v / 26, 0, 1), 5), oy = (1 - rise) * 1500, rot = (-8 + 5 * rise) * R, grow = 1 + .035 * ease(clamp((v - 58) / 20, 0, 1));
+    const card = (r, fill) => { x.save(); x.translate(cx, cy + oy); x.rotate(r); x.scale(grow, grow); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 80; x.shadowOffsetY = 30; x.fillStyle = fill; x.fillRect(-CW / 2, -CH / 2, CW, CH); x.shadowColor = 'transparent'; };
+    // blank prints fanning out behind
+    const fan = easeOut(clamp((v - 20) / 16, 0, 1));
+    [[9, '#ece7dd'], [4, '#f3efe7']].forEach(([deg, col]) => { card(rot + (deg + 3) * R * fan, col); x.fillStyle = '#ddd6ca'; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); x.restore(); });
+    // the print
+    card(rot, '#faf7f0');
+    x.save(); x.beginPath(); x.rect(-PW / 2, -CH / 2 + B, PW, PH); x.clip();
+    if (im) {
+      const k = Math.max(PW / im.width, PH / im.height) * (1 + .06 * v / FPR), w = im.width * k, h = im.height * k;
+      const ix = clamp(-sc[1] * w + PW / 2, PW - w, 0) - PW / 2, iy = clamp(-sc[2] * h + PH / 2, PH - h, 0) - CH / 2 + B;
+      x.filter = 'contrast(1.08) saturate(.92)'; x.drawImage(im, ix, iy, w, h); x.filter = 'none';
+      x.globalCompositeOperation = 'multiply'; x.fillStyle = 'rgba(255,233,210,.5)'; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); x.globalCompositeOperation = 'source-over';
+      const g = x.createRadialGradient(0, -CH / 2 + B + PH / 2, PH * .35, 0, -CH / 2 + B + PH / 2, PH * .8); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.22)'); x.fillStyle = g; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH);
+    }
+    x.restore();
+    const ty = -CH / 2 + B + PH; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    let z = 50; x.font = `800 ${z}px ${SANS}`; while (x.measureText(sc[3]).width > PW - 8 && z > 34) { z -= 2; x.font = `800 ${z}px ${SANS}`; }
+    x.fillStyle = '#14110f'; x.fillText(sc[3], -PW / 2 + 4, ty + 60);
+    x.font = `600 26px ${SANS}`; x.fillStyle = '#8a8178'; x.fillText('DIA ' + P.d + (P.moving ? ' · ' + Math.round(P.km) + ' km' : ' · ' + nameOf(PLACES[P.to])), -PW / 2 + 4, ty + 100);
+    if (P.credit) { x.font = `500 16px ${SANS}`; x.fillStyle = '#aba298'; x.textAlign = 'right'; let cr = P.credit; while (x.measureText(cr).width > 330 && cr.length > 12) cr = cr.slice(0, -2); x.fillText(cr === P.credit ? cr : cr + '…', PW / 2 - 4, ty + 100); }
+    x.restore();
+    // one line at a time under the print: first the dry line, then the hand-off
+    const t1 = clamp((v - 26) / 8, 0, 1) * clamp((58 - v) / 6, 0, 1), t2 = clamp((v - 60) / 8, 0, 1), ly = Math.min(SAFE_B - 12, cy + CH / 2 + 84);
+    const line = (s2, a, w8) => { if (a <= 0) return; x.save(); x.globalAlpha = a; let zz = 40; x.font = `${w8} ${zz}px ${SANS}`; while (x.measureText(s2).width > W - 150 && zz > 28) { zz -= 2; x.font = `${w8} ${zz}px ${SANS}`; } x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 16; x.fillText(s2, W / 2, ly); x.restore(); };
+    line(sc[4], t1, 600); line('Agora as nossas →', t2, 800);
+  }
+
+  async function frame(f) {
+    if (f >= P.FPs) { if (!hasSnap) { await mapFrame(P.FPs - 1); SNAP.getContext('2d').drawImage(C, 0, 0); hasSnap = true; } printFrame(f - P.FPs); }
+    else { await mapFrame(f); if (f === P.FPs - 1) { SNAP.getContext('2d').drawImage(C, 0, 0); hasSnap = true; } }
     return C.toDataURL('image/jpeg', 0.9);
   }
   return { plan, frame };
