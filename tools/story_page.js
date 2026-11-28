@@ -280,7 +280,7 @@ window.__S = (() => {
 
     // vehicle position / heading ------------------------------------------------
     const pos = flying ? cam.fly.pos : posAt(cam.t), [vx, vy] = pj(pos);
-    const kind = flying ? 'plane' : vehicleKind();
+    const kind = flying ? 'plane' : (P.moving ? vehicleKind() : 'car');   // on a no-travel day the van is parked, never the train
     let a0 = null, a1 = null;
     if (flying) { a0 = pos; a1 = gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .004)); }
     else if (P.moving && g0 >= 0) {   // tangent over a window measured on screen (>= 45 px each way): matches what the eye sees at any zoom
@@ -312,7 +312,9 @@ window.__S = (() => {
         if (isStart && !isEnd) { const e2 = pj(PLACES[P.to].ll); if (Math.hypot(e2[0] - px, e2[1] - py) < 240) return; }
         // put the label on the side away from the route, so it never covers the line
         const ref = pj(posAt(isEnd ? Math.max(P.from, P.to - .06) : Math.min(P.to, P.from + .06))), rx = ref[0] - px, ry = ref[1] - py, rn = Math.hypot(rx, ry) || 1;
-        const ax = -rx / rn, ay = -ry / rn, dist = lerp(118, VLEN * .78 + 128, ease(near)), lx = px + ax * dist * 1.15, ly = py + (Math.abs(ay) < .35 ? -.78 : ay) * dist * .9;
+        let ax = -rx / rn, ay = -ry / rn; const dist = lerp(118, VLEN * .78 + 128, ease(near)); let lx = px + ax * dist * 1.15, ly = py + (Math.abs(ay) < .35 ? -.78 : ay) * dist * .9;
+        if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly, ly > py];
+        if (ly > SAFE_B - 175 && Math.abs(lx - W / 2) < 330) ly = py - dist * .9;   // never under the km pill
         if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly, ly > py];
         if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: [px, py] }]);
         return;
