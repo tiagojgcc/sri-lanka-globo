@@ -1,26 +1,24 @@
-// Injected into the app page. v5: films the REAL app screen (3D van/train/plane, place
-// markers, the app's own bobbing animals) as a vertical "abertura do dia" for Instagram
-// Stories. The app's bars/card/menu are hidden; only a small title is added on top.
-// Python drives it: __S.plan(day) then, per frame, __S.frame(f) + a page screenshot.
-// Viewport is 540x960 CSS px at 2x => 1080x1920. Safe zone in CSS px: y 140..785.
+// Injected into the app page: builds a 1080x1920 Instagram Story frame by frame.
+// v6, TravelBoast style: a big real 3D vehicle (three.js, lit, with shadow) drives the
+// day's route on the satellite map; clean pins with city names; a km counter; the app's
+// own animals pop up on arrival. No decorative text. Safe zone: y 280..1570.
 window.__S = (() => {
-  const FPS = 30;
-  const WD = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+  const W = 1080, H = 1920, SAFE_T = 280, SAFE_B = 1570;
+  const C = document.createElement('canvas'); C.width = W; C.height = H;
+  const x = C.getContext('2d');
+  const mc = map.getCanvas();
+  const WDS = ['dom','seg','ter','qua','qui','sex','sáb'];
   const dateOf = d => new Date(2026, 10, 29 + (d - 1));
   const sdOf = d => { const t = dateOf(d); return t.getDate() + ' ' + (t.getMonth() === 10 ? 'nov' : 'dez'); };
-  // day -> [name, tagline on arrival, kicker while travelling]
-  const TXT = {
-    1: ['Sri Lanka', 'Chegámos!', 'a caminho do'], 2: ['Sigiriya', 'A Rocha do Leão'], 3: ['Polonnaruwa', 'A cidade antiga, de bicicleta'],
-    4: ['Kandy', 'Capital cultural'], 5: ['Kandy', 'Capital cultural'], 6: ['Ella', 'No comboio mais bonito'],
-    7: ['Ella', 'Pontes, chá e montanhas'], 8: ['Tissamaharama', 'Véspera de safari'], 9: ['Yala & Hiriketiya', 'Do safari à praia'],
-    10: ['Hiriketiya', 'Modo praia'], 11: ['Mirissa', 'Baleias e palmeiras'], 12: ['Weligama', 'Pescadores em palafitas'],
-    13: ['Galle & Colombo', 'Do forte à capital'], 14: ['Colombo', 'O fecho da viagem'], 15: ['Até breve', 'Sri Lanka, 15 dias depois', 'último dia']
-  };
+  const NAME = { cmb: 'Colombo', cmb2: 'Aeroporto', nanuoya: 'Nanu Oya', ne: 'Nuwara Eliya', yala: 'Yala', mirissa: 'Mirissa', galle: 'Galle', tissa: 'Tissamaharama' };
+  const nameOf = p => NAME[p.id] || p.name;
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const easeOut = t => 1 - Math.pow(1 - t, 3);
-  const back = t => { const c1 = 2.0, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const back = t => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
+  const SANS = '"Inter Display",Inter,"Segoe UI",system-ui,sans-serif';
+  const EMO = '"Noto Color Emoji","Segoe UI Emoji","Apple Color Emoji",sans-serif';
   const R = Math.PI / 180;
   function gc(a, b, t) {
     const p1 = a[1] * R, l1 = a[0] * R, p2 = b[1] * R, l2 = b[0] * R;
@@ -33,49 +31,87 @@ window.__S = (() => {
     return [Math.atan2(Y, X) / R, Math.atan2(Z, Math.sqrt(X * X + Y * Y)) / R];
   }
   const PT_FROM = [-9.14, 38.72];            // Portugal (illustrative; no airport named)
-  const ISLAND = [80.75, 7.75], ZI = 6.55;   // "mini-mundo": the whole island in frame
-  const VS = 1.35;                            // vehicle enlargement vs the app
-  let P = null, ready = null, ui = null;
-  const animT0 = new WeakMap();
+  const ISLAND = [80.75, 7.75], ZI = 6.55;
+  let P = null, V = null, ready = null;
 
-  function setup() {
-    if (ready) return ready;
-    const st = document.createElement('style');
-    st.textContent = `
-@font-face{font-family:Playfair;font-weight:900;src:url(tools/fonts/playfair-display-latin-900-normal.woff2)}
-@font-face{font-family:Playfair;font-weight:700;src:url(tools/fonts/playfair-display-latin-700-normal.woff2)}
-@font-face{font-family:Playfair;font-weight:500;font-style:italic;src:url(tools/fonts/playfair-display-latin-500-italic.woff2)}
-#top,#bar,#card,#menu,#cardTab,#backMap,#intro,#toast,#dlg,#lb,.maplibregl-control-container{display:none!important}
-*{transition:none!important}
-.v3d{scale:var(--vs,1.35)}
-.an .in{scale:1.55;transform-origin:50% 100%}
-.an.show .b{animation:stpop .5s cubic-bezier(.3,1.7,.5,1) both}
-@keyframes stpop{0%{transform:scale(0)}100%{transform:scale(1)}}
-.an span{font-size:12px}
-.an.multi .in{scale:1.15}.an.multi span{display:none}
-.mk .l{font-size:15px;margin-top:4px}.mk .d{scale:1.25}
-#stv{position:fixed;left:0;right:0;top:0;height:calc(100vh + 60px);z-index:99999;pointer-events:none;color:#fff;text-align:center;overflow:hidden}
-#stv .vg{position:absolute;inset:0;background:radial-gradient(ellipse 75% 60% at 50% 50%,rgba(3,8,20,0) 55%,rgba(3,8,20,.5) 100%)}
-#stv .st{position:absolute;left:0;right:0;top:0;height:310px;background:linear-gradient(rgba(3,8,20,.86),rgba(3,8,20,0))}
-#stv .sb{position:absolute;left:0;right:0;bottom:0;height:440px;background:linear-gradient(rgba(3,8,20,0),rgba(3,8,20,.7) 55%,rgba(3,8,20,.93))}
-#stv .br{position:absolute;left:0;right:0;top:146px;font:800 15px "Inter Display",Inter,sans-serif;letter-spacing:5px;color:#f6cf7a;text-shadow:0 2px 10px rgba(0,0,0,.6)}
-#stv .dy{position:absolute;left:0;right:0;top:160px;font:900 88px/1.1 Playfair,serif;text-shadow:0 3px 18px rgba(0,0,0,.6);transform-origin:50% 60%}
-#stv .dt{position:absolute;left:0;right:0;top:262px;font:700 15px "Inter Display",Inter,sans-serif;letter-spacing:3px;text-shadow:0 2px 10px rgba(0,0,0,.7)}
-#stv .bt{position:absolute;left:30px;right:30px;bottom:238px;display:flex;flex-direction:column;align-items:center}
-#stv .kk,#stv .tg{font:italic 500 24px/1.25 Playfair,serif;color:#f6cf7a;text-shadow:0 2px 10px rgba(0,0,0,.7);white-space:nowrap}
-#stv .nm{font:900 56px/1.12 Playfair,serif;text-shadow:0 3px 16px rgba(0,0,0,.65);white-space:nowrap}`;
-    document.head.appendChild(st);
-    const el = document.createElement('div'); el.id = 'stv';
-    el.innerHTML = '<div class="vg"></div><div class="st"></div><div class="sb"></div><div class="br">SRI LANKA 2026</div><div class="dy"></div><div class="dt"></div><div class="bt"><div class="kk"></div><div class="nm"></div><div class="tg"></div></div>';
-    document.body.appendChild(el);
-    ui = { dy: el.querySelector('.dy'), dt: el.querySelector('.dt'), bt: el.querySelector('.bt'), kk: el.querySelector('.kk'), nm: el.querySelector('.nm'), tg: el.querySelector('.tg'), br: el.querySelector('.br') };
-    const cnt = {}; anEls.forEach(e => cnt[e.dataset.i] = (cnt[e.dataset.i] || 0) + 1); anEls.forEach(e => e.classList.toggle('multi', cnt[e.dataset.i] > 1));
-    trMk.forEach(o => o.px *= VS);            // keep the train wagons spaced after enlarging them
-    map.addSource('stfly', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [PT_FROM, PT_FROM] } } });
-    map.addLayer({ id: 'stfly', type: 'line', source: 'stfly', paint: { 'line-color': '#ffffff', 'line-width': 3.5, 'line-dasharray': [0.3, 2.4], 'line-opacity': .95 }, layout: { 'line-cap': 'round' } });
-    try { map.setPaintProperty('sat', 'raster-brightness-min', .1); map.setPaintProperty('sat', 'raster-saturation', .28); map.setPaintProperty('sat', 'raster-contrast', .1); } catch (e) {}
-    return ready = document.fonts.load('900 20px Playfair').then(() => document.fonts.load('italic 500 20px Playfair')).then(() => document.fonts.ready);
+  // ---------- 3D vehicles (three.js, offscreen) ----------
+  const VSZ = 760;
+  async function setup3d() {
+    const T = await import('/tools/vendor/three.module.js');
+    const { GLTFLoader } = await import('/tools/vendor/GLTFLoader.js');
+    const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(VSZ, VSZ, false); renderer.setPixelRatio(1); renderer.setClearColor(0x000000, 0);
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    const scene = new T.Scene();
+    scene.add(new T.HemisphereLight(0xffffff, 0x6b7a8c, 1.5));
+    const sun = new T.DirectionalLight(0xfff2dc, 2.6); sun.position.set(-2.2, 4.2, 1.6); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0005;
+    Object.assign(sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: .1, far: 14 }); scene.add(sun);
+    const ground = new T.Mesh(new T.PlaneGeometry(12, 12), new T.ShadowMaterial({ opacity: .42 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+    const cam = new T.PerspectiveCamera(22, 1, .1, 60);
+    const loader = new GLTFLoader();
+    const load = u => new Promise((res, rej) => loader.load(u, g => res(g.scene), undefined, rej));
+    // normalise: length 1 along +Z, centred, wheels on the ground
+    function norm(obj, len = 1) {
+      obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+      const b = new T.Box3().setFromObject(obj), s = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
+      const k = len / Math.max(s.x, s.z); const g = new T.Group(); obj.position.set(-c.x, -b.min.y, -c.z); g.add(obj); g.scale.setScalar(k);
+      const out = new T.Group(); out.add(g); out.userData.wheels = []; obj.traverse(o => { if (/wheel/i.test(o.name) && !/wheels/i.test(o.name)) out.userData.wheels.push(o); });
+      return out;
+    }
+    const van = norm(await load('/tools/models/van.glb'));
+    const loco = norm(await load('/tools/models/train-diesel-a.glb'));
+    // blue passenger carriages (Sri Lanka's hill-country train), modelled here
+    const mkCar = () => {
+      const g = new T.Group(), M = (c, r = .6) => new T.MeshStandardMaterial({ color: c, roughness: r });
+      const add = (geo, mat, px, py, pz) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; g.add(m); };
+      add(new T.BoxGeometry(.3, .26, .94), M(0x1d56b8), 0, .23, 0);            // body
+      add(new T.BoxGeometry(.305, .05, .945), M(0xf2f4f7), 0, .14, 0);          // white stripe
+      add(new T.BoxGeometry(.31, .09, .8), M(0x13233f, .3), 0, .27, 0);         // windows
+      add(new T.BoxGeometry(.27, .05, .9), M(0xaeb7c4), 0, .385, 0);            // roof
+      [-.3, .3].forEach(z => add(new T.BoxGeometry(.26, .1, .2), M(0x23272e), 0, .05, z)); // bogies
+      return g;
+    };
+    const car1 = mkCar(), car2 = mkCar();
+    const train = new T.Group(); loco.position.z = .98; car1.position.z = 0; car2.position.z = -.98; train.add(loco, car1, car2); train.scale.setScalar(.62);
+    train.userData.wheels = [];
+    // airliner, modelled here (clean low-poly, white with a blue tail)
+    const plane = new T.Group();
+    {
+      const white = new T.MeshStandardMaterial({ color: 0xf7f9fc, roughness: .45, metalness: .05 }), blue = new T.MeshStandardMaterial({ color: 0x1f5fbf, roughness: .5 }),
+        dark = new T.MeshStandardMaterial({ color: 0x1b2a44, roughness: .4 }), grey = new T.MeshStandardMaterial({ color: 0xb9c2cf, roughness: .5 });
+      const add = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.castShadow = true; plane.add(m); return m; };
+      add(new T.CapsuleGeometry(.075, .72, 8, 20), white, 0, 0, 0, Math.PI / 2);                          // fuselage along Z
+      add(new T.SphereGeometry(.0755, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, .012, .33, Math.PI / 2.6).scale.set(.8, .55, .8); // cockpit glass
+      const wing = (sx) => { const s = new T.Shape(); s.moveTo(0, .1); s.lineTo(sx * .5, -.12); s.lineTo(sx * .5, -.2); s.lineTo(0, -.1); s.closePath(); return new T.ExtrudeGeometry(s, { depth: .018, bevelEnabled: false }); };
+      add(wing(1), white, .05, -.02, .02, Math.PI / 2); add(wing(-1), white, -.05, -.02, .02, Math.PI / 2);
+      const tailw = (sx) => { const s = new T.Shape(); s.moveTo(0, .06); s.lineTo(sx * .2, -.03); s.lineTo(sx * .2, -.08); s.lineTo(0, -.05); s.closePath(); return new T.ExtrudeGeometry(s, { depth: .014, bevelEnabled: false }); };
+      add(tailw(1), white, .03, .03, -.38, Math.PI / 2); add(tailw(-1), white, -.03, .03, -.38, Math.PI / 2);
+      const fin = new T.Shape(); fin.moveTo(.08, 0); fin.lineTo(-.1, .2); fin.lineTo(-.16, .2); fin.lineTo(-.1, 0); fin.closePath();
+      add(new T.ExtrudeGeometry(fin, { depth: .016, bevelEnabled: false }), blue, -.008, .06, -.36, 0, -Math.PI / 2);
+      [-.2, .2].forEach(ex => { add(new T.CylinderGeometry(.034, .03, .15, 16), grey, ex, -.065, .03, Math.PI / 2); add(new T.CylinderGeometry(.027, .027, .01, 16), dark, ex, -.065, .108, Math.PI / 2); });
+      [-1, 1].forEach(sd => add(new T.BoxGeometry(.004, .016, .5), dark, sd * .074, .012, .02));          // window bands
+      plane.scale.setScalar(1.25);
+    }
+    const holder = new T.Group(); scene.add(holder);
+    const kinds = { car: van, train, plane }; Object.values(kinds).forEach(o => { o.visible = false; holder.add(o); });
+    return { T, renderer, scene, cam, holder, kinds, van, origin: [VSZ / 2, VSZ / 2] };
   }
+  // render vehicle `kind`, heading `rel` (deg clockwise from screen-up), map pitch, wheel spin; returns canvas + ground point
+  function renderVehicle(kind, rel, pitch, spin, alt = 0, bank = 0) {
+    const { T, renderer, scene, cam, holder, kinds } = V, D = 7.2, p = clamp(pitch, 0, 70) * R;
+    cam.position.set(0, D * Math.cos(p), D * Math.sin(p)); cam.up.set(0, 1, -0.0001); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+    Object.entries(kinds).forEach(([k, o]) => o.visible = k === kind);
+    const a = rel * R; holder.rotation.set(0, Math.atan2(Math.sin(a), -Math.cos(a)), 0);
+    const o = kinds[kind]; o.position.y = alt; o.rotation.z = bank;
+    (V.van.userData.wheels || []).forEach(w => w.rotation.x = spin);
+    renderer.render(scene, cam);
+    const g = new T.Vector3(0, 0, 0).project(cam);
+    return { cv: renderer.domElement, gx: (g.x * .5 + .5) * VSZ, gy: (-g.y * .5 + .5) * VSZ };
+  }
+
+  function setup() { return ready || (ready = (async () => { V = await setup3d(); await document.fonts.load(`800 30px "Inter Display"`); travEl.style.display = 'none'; })()); }
 
   async function plan(d) {
     await setup();
@@ -85,46 +121,41 @@ window.__S = (() => {
     if (to < 0) { PLACES.forEach((p, i) => { if (DAYS.indexOf(p.sd) < di) to = i; }); from = to; }
     else { from = to; for (let i = to; i >= 0; i--) { if (PLACES[i].sd === sd) from = i - 1; else break; } from = Math.max(0, from); }
     if (d === 1) { from = 0; to = 1; }
-    const km = kmAt(to) - kmAt(from), moving = to > from, tx = TXT[d];
-    // phases: A = mini-world intro (flight on day 1), B = drive / orbit, C = arrival hold
-    const FA = d === 1 ? 114 : 40, FB = d === 1 ? 70 : moving ? clamp(Math.round(120 + km * 0.42), 132, 180) : 110, FC = 56;
-    P = { d, sd, from, to, km, moving, FA, FB, FC, total: FA + FB + FC, zT: clamp(11.6 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.2, 10.2), cx: null };
+    const km = kmAt(to) - kmAt(from), moving = to > from;
+    const FA = d === 1 ? 120 : 38, FB = d === 1 ? 72 : moving ? clamp(Math.round(126 + km * 0.42), 138, 186) : 104, FC = 54;
+    const animals = (ANIM[PLACES[to].id] || []).map(a => a[0]);
+    P = { d, sd, from, to, km, moving, FA, FB, FC, total: FA + FB + FC, animals, zT: clamp(11.9 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.5, 10.6), cx: null, head: bearingFor(from) + 40, lastT: null };
     exitCity(true); closeCard(); token++; map.stop();
-    map.getSource('stfly').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [PT_FROM, PT_FROM] } });
-    const dt = dateOf(d);
-    ui.dy.textContent = 'Dia ' + d; ui.dt.textContent = (WD[dt.getDay()] + ' · ' + sd).toUpperCase();
-    ui.kk.textContent = tx[2] || (moving ? 'a caminho de' : 'mais um dia em'); ui.nm.textContent = tx[0]; ui.tg.textContent = tx[1];
-    let z = 56; ui.nm.style.fontSize = z + 'px'; while (ui.nm.scrollWidth > 470 && z > 30) { z -= 2; ui.nm.style.fontSize = z + 'px'; }
-    curH = 0; setProgress(from);
-    return { total: P.total, from, to, km: Math.round(km), name: tx[0] };
+    try { map.setPaintProperty('sat', 'raster-brightness-min', .1); map.setPaintProperty('sat', 'raster-saturation', .3); map.setPaintProperty('sat', 'raster-contrast', .1); map.setPaintProperty('all-line', 'line-opacity', .35); } catch (e) {}
+    return { total: P.total, from, to, km: Math.round(km), animals: animals.join('') };
   }
 
   function camera(f) {
     const { from, to, moving, zT, d, FA, FB, FC } = P;
-    const zStop = Math.min(stopZoom(PLACES[to]), 11.4);
+    const zStop = Math.min(stopZoom(PLACES[to]), 11.8);
     if (f < FA) {
       const u = f / FA;
       if (d === 1) {
-        const e = easeOut(Math.min(1, u * 1.04)) * .35 + u * .65, pos = gc(PT_FROM, PLACES[0].ll, e), dz = clamp((u - .76) / .24, 0, 1);
-        return { t: 0, center: pos, zoom: lerp(2.9, 6.2, ease(dz)), pitch: lerp(8, 30, ease(dz)), bearing: 0, fly: { e, pos }, arr: 0 };
+        const e = ease(clamp(u * 1.02, 0, 1)) * .5 + u * .5, pos = gc(PT_FROM, PLACES[0].ll, Math.min(1, e)), dz = clamp((u - .78) / .22, 0, 1);
+        return { t: 0, center: pos, zoom: lerp(3.1, 6.4, ease(dz)), pitch: lerp(18, 34, ease(dz)), bearing: 0, fly: { e: Math.min(1, e), pos, u }, arr: 0 };
       }
       const e = ease(u), s = posAt(from);
-      return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, moving ? zStop - .4 : zStop - 1, e), pitch: lerp(12, 50, e), bearing: lerp(0, bearingFor(from), e), arr: 0 };
+      return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, zStop - .3, e), pitch: lerp(14, 52, e), bearing: lerp(0, bearingFor(from), e), arr: 0, intro: e };
     }
     const g = f - FA;
     if (g < FB) {
       const u = g / FB;
       if (moving) {
-        const e = ease(u), t = from + (to - from) * e, out = Math.max(0, Math.min(1, Math.sin(Math.PI * u) * 2.0));
-        let zoom = lerp(zStop - .4, zStop, u) + (zT - zStop) * out, pitch = 50 - 14 * out;
+        const e = ease(u), t = from + (to - from) * e, out = Math.max(0, Math.min(1, Math.sin(Math.PI * u) * 1.8));
+        let zoom = lerp(zStop - .3, zStop, u) + (zT - zStop) * out, pitch = 52 - 10 * out;
         const b0 = bearingFor(from), b1 = bearingFor(to); let bearing = b0 + (((b1 - b0 + 540) % 360) - 180) * ease(u);
-        if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.2, zoom, k); pitch = lerp(30, pitch, k); bearing = lerp(0, bearing, k); }
-        return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .92) / .08, 0, 1) };
+        if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.4, zoom, k); pitch = lerp(34, pitch, k); bearing = lerp(0, bearing, k); }
+        return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .93) / .07, 0, 1) };
       }
-      return { t: to, center: posAt(to), zoom: zStop - 1 + 1.0 * easeOut(u), pitch: 50 + 6 * u, bearing: bearingFor(to) + 60 * u, arr: clamp((u - .2) / .15, 0, 1) };
+      return { t: to, center: posAt(to), zoom: zStop - .9 + .9 * easeOut(u), pitch: 52 + 4 * u, bearing: bearingFor(to) + 55 * u, arr: clamp((u - .18) / .12, 0, 1) };
     }
     const u = (g - FB) / FC;
-    return { t: to, center: posAt(to), zoom: zStop + .25 * easeOut(u), pitch: moving ? 50 : 56, bearing: bearingFor(to) + (moving ? 0 : 60) + 14 * u, arr: 1 };
+    return { t: to, center: posAt(to), zoom: zStop + .22 * easeOut(u), pitch: moving ? 52 : 56, bearing: bearingFor(to) + (moving ? 0 : 55) + 12 * u, arr: 1 };
   }
 
   function waitIdle() {
@@ -134,54 +165,118 @@ window.__S = (() => {
     if (window.__SLOW || f < 2) return waitIdle().then(() => new Promise(r => { const t0 = performance.now(); const ck = () => (map.areTilesLoaded() || performance.now() - t0 > 12000) ? waitIdle().then(r) : setTimeout(ck, 150); ck(); }));
     return new Promise(r => {
       const t0 = performance.now(); let ok = 0, n = 0;
-      const step = () => { n++; ok = map.areTilesLoaded() ? ok + 1 : 0; if (ok >= 1 || performance.now() - t0 > 8000) return r(); map.once('render', step); map.triggerRepaint(); };
+      const step = () => { n++; ok = map.areTilesLoaded() ? ok + 1 : 0; if ((ok >= 2 && n >= 2) || performance.now() - t0 > 8000) return r(); map.once('render', step); map.triggerRepaint(); };
       map.once('render', step); map.triggerRepaint();
     });
   }
 
+  // ---------- 2D helpers ----------
+  function rr(x0, y0, w, h, r) { x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + w, y0, x0 + w, y0 + h, r); x.arcTo(x0 + w, y0 + h, x0, y0 + h, r); x.arcTo(x0, y0 + h, x0, y0, r); x.arcTo(x0, y0, x0 + w, y0, r); x.closePath(); }
+  function pill(s, cx, cy, o = {}) {
+    const size = o.size || 38, padX = o.padX || 26, hh = size * 1.75;
+    x.save(); x.globalAlpha *= o.alpha == null ? 1 : o.alpha; x.font = `${o.weight || 800} ${size}px ${SANS}`; x.letterSpacing = (o.ls || 0) + 'px';
+    const tw = x.measureText(s).width, w = tw + padX * 2;
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 22; x.shadowOffsetY = 6; rr(cx - w / 2, cy - hh / 2, w, hh, hh / 2); x.fillStyle = o.bg || '#ffffff'; x.fill();
+    x.shadowColor = 'transparent'; x.fillStyle = o.fg || '#101a2c'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(s, cx - tw / 2, cy + size * .04);
+    x.restore(); return w;
+  }
+  function pin(X, Y, r, col) {
+    x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 14; x.shadowOffsetY = 4;
+    x.beginPath(); x.arc(X, Y, r, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); x.shadowColor = 'transparent';
+    x.beginPath(); x.arc(X, Y, r * .52, 0, Math.PI * 2); x.fillStyle = col; x.fill(); x.restore();
+  }
+
   async function frame(f) {
     const cam = camera(f), flying = !!cam.fly, g0 = f - P.FA, ub = g0 / P.FB;
-    moveDir = 1;
-    if (flying) {
-      // the app's own 3D plane, flown along a great circle
-      if (curKind !== 'plane') { curKind = 'plane'; travEl.innerHTML = ICONS.plane; }
-      const nx = gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .01));
-      trav.setLngLat(cam.fly.pos); trav.setRotation(brg(cam.fly.pos, nx));
-      const N = 80, pts = []; for (let i = 0; i <= N * cam.fly.e; i++) pts.push(gc(PT_FROM, PLACES[0].ll, i / N)); pts.push(cam.fly.pos);
-      map.getSource('stfly').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: pts } });
-    } else {
-      setProgress(cam.t);
-      if (P.d === 1) map.setPaintProperty('stfly', 'line-opacity', .95 * clamp(1 - ub / .3, 0, 1));
-    }
+    moveDir = 1; setProgress(cam.t);
     if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * .25; P.cx[1] += (cam.center[1] - P.cx[1]) * .25; }
     const driving = P.moving && P.d !== 1 && g0 >= 0 && g0 < P.FB;
     const c = driving ? P.cx : cam.center; if (!driving) P.cx = [...cam.center];
-    // keep the vehicle a bit below the middle so the animals have room under the title
-    const PAD = 190, pk = flying ? 0 : f < P.FA ? ease(f / P.FA) : P.d === 1 ? easeOut(clamp(ub / .45, 0, 1)) : 1;
-    document.body.style.setProperty('--vs', flying ? 1.5 : f < P.FA ? lerp(.75, VS, ease(f / P.FA)) : VS);
+    // vehicle sits slightly below centre; labels/animals get the room above
+    const PAD = 150, pk = flying ? 0 : f < P.FA ? cam.intro : P.d === 1 ? easeOut(clamp(ub / .45, 0, 1)) : 1;
     map.jumpTo({ center: c, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing, padding: { top: PAD * pk, left: 0, right: 0, bottom: 0 } });
     await waitRender(f);
-    // the app's animals: show them as the van reaches each place (and keep them at the destination)
-    let any = false;
-    anEls.forEach(e => {
-      const i = +e.dataset.i; let on = false;
-      if (!flying && f >= P.FA) {
-        if (i === P.to) on = P.moving ? cam.t >= P.to - .05 : g0 >= 12;
-        else if (P.moving && i > P.from && i < P.to) on = Math.abs(cam.t - i) < .22;
-      }
-      e.classList.toggle('show', on); any = any || on;
+    x.clearRect(0, 0, W, H);
+    const sw = mc.width, sh = mc.height, s = Math.max(W / sw, H / sh);
+    x.drawImage(mc, (W - sw * s) / 2, (H - sh * s) / 2, sw * s, sh * s);
+    const sc = W / mc.clientWidth, ox = (W - sw * s) / 2, oy = (H - sh * s) / 2, kx = sw * s / W, ky = sh * s / H;
+    const pj = ll => { const p = map.project(ll); return [p.x * sc * kx + ox, p.y * sc * ky + oy]; };
+
+    // subtle vignette (no heavy shades: the map is the star)
+    let g = x.createRadialGradient(W / 2, H / 2, 560, W / 2, H / 2, 1300); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.5)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    g = x.createLinearGradient(0, 0, 0, 520); g.addColorStop(0, 'rgba(3,8,20,.7)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 520);
+    g = x.createLinearGradient(0, H - 560, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.8)'); x.fillStyle = g; x.fillRect(0, H - 560, W, 560);
+
+    // flight path (day 1)
+    if (flying || (P.d === 1 && g0 >= 0 && ub < .3)) {
+      const uu = flying ? cam.fly.e : 1, fa = flying ? 1 : 1 - ub / .3, N = 80, pts = [];
+      for (let i = 0; i <= N * uu; i++) pts.push(pj(gc(PT_FROM, PLACES[0].ll, i / N)));
+      if (pts.length > 1) { x.save(); x.globalAlpha = fa; x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = 16; x.strokeStyle = 'rgba(255,154,60,.45)'; x.shadowColor = 'rgba(255,154,60,.9)'; x.shadowBlur = 22; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); x.shadowColor = 'transparent'; x.lineWidth = 6; x.strokeStyle = '#fff1c9'; x.stroke(); x.restore(); }
+    }
+
+    // vehicle position / heading ------------------------------------------------
+    const pos = flying ? cam.fly.pos : posAt(cam.t), [vx, vy] = pj(pos);
+    const kind = flying ? 'plane' : vehicleKind();
+    let ahead = null;
+    if (flying) ahead = gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .004));
+    else if (P.moving && g0 >= 0 && cam.t < P.to - 1e-4) ahead = posAt(Math.min(P.to, cam.t + .012));
+    if (ahead && (Math.abs(ahead[0] - pos[0]) + Math.abs(ahead[1] - pos[1]) > 1e-7)) {
+      const a = pj(ahead), scr = Math.atan2(a[0] - vx, -(a[1] - vy)) / R;       // screen heading, clockwise from up
+      const target = scr + cam.bearing; P.head += ((((target - P.head) + 540) % 360) - 180) * (flying ? .6 : .3);
+    }
+    const rel = P.head - cam.bearing;
+
+    // pins + labels ---------------------------------------------------------------
+    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, VLEN = 285 * vscale;
+    const labels = [];
+    PLACES.forEach((p, i) => {
+      if (p.type === 'air' && i !== P.from && i !== P.to) return;
+      const [px, py] = pj(p.ll); if (px < -80 || px > W + 80 || py < -80 || py > H + 80) return;
+      const onLeg = i >= P.from && i <= P.to, isEnd = i === P.to, isStart = i === P.from && P.moving;
+      if (!onLeg) { x.save(); x.globalAlpha = .55; pin(px, py, 9, '#93a4bd'); x.restore(); return; }
+      pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
+      if (flying && i !== 0) return;
+      // label rises above the vehicle when the vehicle is on top of the pin
+      const dv = Math.hypot(px - vx, py - vy), near = clamp(1 - dv / (VLEN * .9), 0, 1), up = lerp(58, VLEN * .78 + 40, ease(near));
+      const big = isEnd && cam.arr > 0 ? lerp(1, 1.28, ease(cam.arr)) : 1;
+      const la = (isEnd || isStart) ? 1 : clamp(1 - Math.abs(cam.t - i) * 3, .0, 1) * .95;
+      if (isStart && !isEnd) { const e2 = pj(PLACES[P.to].ll); if (Math.hypot(e2[0] - px, e2[1] - py) < 300) return; }
+      if (la > .02 && py - up > SAFE_T + 60) labels.push([nameOf(p), clamp(px, 190, W - 190), py - up, { size: (isEnd || isStart ? 40 : 32) * big, alpha: la * clamp((f - 4) / 10, 0, 1) }]);
     });
-    document.body.classList.toggle('showan', any);
-    // deterministic CSS animations (bobbing animals, pop-in, marker pulse): advance by video time
-    document.getAnimations().forEach(a => { if (!animT0.has(a)) animT0.set(a, f); try { a.pause(); a.currentTime = (f - animT0.get(a)) * 1000 / FPS; } catch (e) {} });
-    // titles
-    ui.br.style.opacity = clamp(f / 5 + .4, 0, 1);
-    const pop = back(clamp((f + 3) / 11, 0, 1)); ui.dy.style.transform = `scale(${.8 + .2 * pop})`;
-    const ka = easeOut(clamp((f - 8) / 14, 0, 1)), ar = ease(cam.arr);
-    ui.bt.style.opacity = ka; ui.bt.style.transform = `translateY(${(1 - ka) * 13}px)`;
-    ui.kk.style.opacity = 1 - ar; ui.tg.style.opacity = ar; ui.tg.style.transform = `translateY(${(1 - ar) * 8}px)`;
-    await new Promise(r => requestAnimationFrame(r));
-    return true;
+    if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0], a[1] - 60, { size: 36 }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', clamp(b[0], 190, W - 190), b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: clamp((cam.fly.u - .35) / .1, 0, 1) }]); }
+
+    // the 3D vehicle ---------------------------------------------------------------
+    const movingNow = flying || (P.moving && g0 >= 0 && ub < 1);
+    const alt = flying ? .32 + .03 * Math.sin(f / 9) : 0, bank = flying ? Math.sin(f / 14) * .08 : 0;
+    const vr = renderVehicle(kind, rel, cam.pitch, f * (movingNow ? .55 : 0), alt, bank);
+    const kk = VLEN / (VSZ / 2.72);                                         // draw scale so that vehicle length == VLEN px
+    x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, VSZ * kk, VSZ * kk);
+    labels.forEach(l => pill(l[0], l[1], l[2], l[3]));
+
+    // animals of the destination pop up on arrival (the app's own list) -------------
+    if (P.animals.length && cam.arr > 0 && !flying) {
+      if (P.arrF == null) P.arrF = f;
+      const [dx, dy] = pj(PLACES[P.to].ll), n = P.animals.length;
+      P.animals.forEach((e, i) => {
+        const a = f - P.arrF - 6 - i * 6; if (a < 0) return;
+        const pop = back(clamp(a / 12, 0, 1)), ang = (i - (n - 1) / 2) * (n > 2 ? .62 : .8), rad = VLEN * .78 + 245;
+        const X = clamp(dx + Math.sin(ang) * rad * .95, 100, W - 100), Y = Math.max(SAFE_T + 250, dy - Math.cos(ang) * rad) + Math.sin((f + i * 11) / 10) * 7;
+        x.save(); x.translate(X, Y); x.scale(pop, pop); x.font = `118px ${EMO}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+        x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 22; x.shadowOffsetY = 10; x.fillText(e, 0, 0); x.restore();
+      });
+    } else if (cam.arr === 0) P.arrF = null;
+
+    // header + km counter (the only texts besides the pins) -----------------------
+    const dt = dateOf(P.d), ha = clamp(f / 6 + .5, 0, 1), hp = back(clamp((f + 4) / 12, 0, 1));
+    x.save(); x.translate(W / 2, SAFE_T + 44); x.scale(.85 + .15 * hp, .85 + .15 * hp);
+    pill('DIA ' + P.d, 0, 0, { size: 50, weight: 900, padX: 36, bg: '#ff7a1a', fg: '#fff', alpha: ha, ls: 2 }); x.restore();
+    x.save(); x.globalAlpha = ha; x.font = `700 32px ${SANS}`; x.letterSpacing = '3px'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 14;
+    x.fillText((WDS[dt.getDay()] + ' · ' + P.sd).toUpperCase() + '  ·  SRI LANKA', W / 2 + 1.5, SAFE_T + 134); x.restore();
+    if (P.moving && P.d !== 1 && g0 >= 0) {
+      const kmNow = Math.round(clamp(kmAt(cam.t) - kmAt(P.from), 0, P.km));
+      pill(kmNow + ' km', W / 2, SAFE_B - 50, { size: 44, weight: 800, padX: 34, bg: 'rgba(12,20,36,.82)', fg: '#fff', alpha: clamp(g0 / 10, 0, 1) });
+    }
+    return C.toDataURL('image/jpeg', 0.9);
   }
   return { plan, frame };
 })();
