@@ -78,7 +78,7 @@ window.__S = (() => {
     // white tourist van: body paint -> white, pale windows -> dark glass
     recolour(van, (h, sat, v) => (h > 195 && h < 300 && v > .3) ? (sat > .36 ? [255 * (.86 + .14 * v), 255 * (.86 + .14 * v), Math.min(255, 255 * (.86 + .14 * v) + 3)] : (sat > .1 && v > .5 ? [34, 48, 72] : null)) : null);
     // loco in the same blue as the carriages (it came orange)
-    recolour(loco, (h, sat, v) => (h > 8 && h < 58 && sat > .4 && v > .35) ? [31 * v * 1.15, 78 * v * 1.15, 158 * v * 1.15] : null);
+    recolour(loco, (h, sat, v) => (h > 8 && h < 58 && sat > .4 && v > .35) ? [42 * v * 1.15, 98 * v * 1.15, 216 * v * 1.15] : (sat < .22 && v > .42 ? [30 * v * 1.3, 58 * v * 1.3, 138 * v * 1.3] : null));
     // blue passenger carriages (Sri Lanka's hill-country train), modelled here: each one is its own
     // unit so the train bends along the track
     const mkCar = () => {
@@ -87,6 +87,7 @@ window.__S = (() => {
       const blue = M(0x2a62d8), white = M(0xf2ead8), glass = M(0x101c30, .25), roof = M(0x1e4fb5, .5), dark = M(0x22262d), steel = M(0x5b6470, .4);
       add(new T.BoxGeometry(.3, .25, .92), blue, 0, .245, 0);                                   // body
       add(new T.BoxGeometry(.304, .045, .924), white, 0, .2, 0);                                // waist stripe
+      add(new T.BoxGeometry(.306, .016, .926), M(0xffd23f), 0, .168, 0);                         // yellow line
       add(new T.BoxGeometry(.27, .035, .91), roof, 0, .387, 0); add(new T.BoxGeometry(.19, .03, .88), roof, 0, .415, 0);   // stepped roof
       for (let k = 0; k < 6; k++) { const z = -.33 + k * .132; [-1, 1].forEach(sd => add(new T.BoxGeometry(.006, .075, .092), glass, sd * .151, .295, z)); } // windows
       [-.425, .425].forEach(z => [-1, 1].forEach(sd => add(new T.BoxGeometry(.006, .17, .05), white, sd * .151, .235, z)));   // doors
@@ -148,7 +149,7 @@ window.__S = (() => {
     else { from = to; for (let i = to; i >= 0; i--) { if (PLACES[i].sd === sd) from = i - 1; else break; } from = Math.max(0, from); }
     if (d === 1) { from = 0; to = 1; }
     const km = kmAt(to) - kmAt(from), moving = to > from;
-    const FA = d === 1 ? 120 : 38, FB = d === 1 ? 72 : moving ? clamp(Math.round(126 + km * 0.42), 138, 186) : 104, FC = 54;
+    const FA = d === 1 ? 120 : 38, FB = d === 1 ? 72 : moving ? clamp(Math.round(126 + km * 0.42), 138, 186) : 104, FC = 46;
     const animals = (ANIM[PLACES[to].id] || []).map(a => a[0]);
     P = { d, sd, from, to, km, moving, FA, FB, FC, total: FA + FB + FC, animals, zT: clamp(11.9 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.5, 10.6), cx: null, head: bearingFor(from) + 40, lastT: null };
     exitCity(true); closeCard(); token++; map.stop(); setProj('mercator');
@@ -159,10 +160,10 @@ window.__S = (() => {
       const my = la => Math.log(Math.tan(Math.PI / 4 + la * R / 2)), dxw = Math.max(1e-6, (x1 - x0) / 360), dyw = Math.max(1e-6, (my(y1) - my(y0)) / (2 * Math.PI));
       const z = Math.log2(Math.min(350 / (dxw * 512), 370 / (dyw * 512))), cy = (2 * Math.atan(Math.exp((my(y0) + my(y1)) / 2)) - Math.PI / 2) / R;
       // drive close behind the vehicle (leg >= ~1400 px long on screen); pull back to the whole leg only at the end
-      P.zD = clamp(z + 1.9, 9.2, 11.3); P.fit = { center: [(x0 + x1) / 2, cy], zoom: Math.min(z, P.zD - .5) };
+      P.zD = clamp(z + 1.9, 9.2, 12); P.fit = { center: [(x0 + x1) / 2, cy], zoom: Math.min(z, P.zD - .5) };
       const pxkm = zz => Math.pow(2, zz) * 512 / (40075 * Math.cos(PLACES[to].ll[1] * R)) * 2;      // output px per km
-      P.vDrive = clamp(.18 * km * pxkm(P.zD), 64, 110); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 64, 110); }
-    else { P.zD = Math.min(stopZoom(PLACES[to]), 11.6); P.vDrive = P.vEnd = 110; }
+      P.vDrive = clamp(.18 * km * pxkm(P.zD), 80, 138); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 64, 96); }
+    else { P.zD = Math.min(stopZoom(PLACES[to]), 11.6); P.vDrive = P.vEnd = 125; }
     // today's leg is the bright line; earlier days are a thin, dim one
     if (!map.getSource('sttoday')) {
       map.addSource('sttoday', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [PLACES[0].ll, PLACES[0].ll] } } });
@@ -173,7 +174,7 @@ window.__S = (() => {
     }
     P.n0 = trailAt(from).length; const railToday = from < RAIL_I && to >= RAIL_I;
     map.setPaintProperty('rail-core', 'line-opacity', railToday ? 1 : .3); map.setPaintProperty('rail-ties', 'line-opacity', railToday ? 1 : .3);
-    try { map.setPaintProperty('sat', 'raster-brightness-min', .1); map.setPaintProperty('sat', 'raster-saturation', .3); map.setPaintProperty('sat', 'raster-contrast', .1); map.setPaintProperty('all-line', 'line-opacity', .35); } catch (e) {}
+    try { map.setPaintProperty('sat', 'raster-brightness-min', .17); map.setPaintProperty('sat', 'raster-saturation', .48); map.setPaintProperty('sat', 'raster-contrast', .2); map.setPaintProperty('all-line', 'line-opacity', .35); } catch (e) {}
     return { total: P.total, from, to, km: Math.round(km), animals: animals.join('') };
   }
 
@@ -187,14 +188,16 @@ window.__S = (() => {
         return { t: 0, center: pos, zoom: lerp(3.1, 6.4, ease(dz)), pitch: lerp(18, 34, ease(dz)), bearing: 0, fly: { e: Math.min(1, e), pos, u }, arr: 0 };
       }
       const e = ease(u), s = posAt(from);
-      return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, zStop - (moving ? 0 : .3), e), pitch: lerp(14, 50, e), bearing: lerp(0, bearingFor(from), e), arr: 0, intro: e };
+      return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, zStop - (moving ? 0 : .3), e), pitch: lerp(14, 57, e), bearing: lerp(0, bearingFor(from), e), arr: 0, intro: e };
     }
     const g = f - FA;
     if (g < FB) {
       const u = g / FB;
       if (moving) {
-        const e = ease(u), t = from + (to - from) * e;
-        let zoom = zStop, pitch = 50;
+        // quick start, soft stop; on the rail day the time is split evenly between road and rail
+        const e2 = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, e = lerp(u, e2, .75), rs = RAIL_I - 1;
+        const t = (from < rs && to >= RAIL_I) ? (e < .5 ? lerp(from, rs, e / .5) : lerp(rs, to, (e - .5) / .5)) : from + (to - from) * e;
+        let zoom = zStop, pitch = 57;
         const b0 = bearingFor(from), b1 = bearingFor(to); let bearing = b0 + (((b1 - b0 + 540) % 360) - 180) * ease(u);
         if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.4, zoom, k); pitch = lerp(34, pitch, k); bearing = lerp(0, bearing, k); }
         return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .93) / .07, 0, 1) };
@@ -203,8 +206,8 @@ window.__S = (() => {
     }
     const u = (g - FB) / FC;
     if (moving && P.fit) { // pull back to show the whole leg, then hold
-      const e = ease(clamp(u / .7, 0, 1)), c0 = posAt(to), b1 = bearingFor(to);
-      return { t: to, center: [lerp(c0[0], P.fit.center[0], e), lerp(c0[1], P.fit.center[1], e)], zoom: lerp(zStop, P.fit.zoom, e), pitch: lerp(50, 30, e), bearing: b1 * (1 - e), arr: 1, padTop: lerp(40, 70, e), fitE: e };
+      const e = ease(clamp(u / .8, 0, 1)), c0 = posAt(to), b1 = bearingFor(to);
+      return { t: to, center: [lerp(c0[0], P.fit.center[0], e), lerp(c0[1], P.fit.center[1], e)], zoom: lerp(zStop, P.fit.zoom, e), pitch: lerp(57, 30, e), bearing: b1 * (1 - e), arr: 1, padTop: lerp(65, 70, e), fitE: e };
     }
     return { t: to, center: posAt(to), zoom: zStop + .22 * easeOut(u), pitch: moving ? 46 : 50, bearing: bearingFor(to) + (moving ? 0 : 55) + 12 * u, arr: 1 };
   }
@@ -228,7 +231,7 @@ window.__S = (() => {
     x.save(); x.globalAlpha *= o.alpha == null ? 1 : o.alpha; x.font = `${o.weight || 800} ${size}px ${SANS}`; x.letterSpacing = (o.ls || 0) + 'px';
     const tw = x.measureText(s).width, w = tw + padX * 2;
     if (o.clamp) cx = clamp(cx, 48 + w / 2, W - 48 - w / 2);
-    if (o.stem) { x.save(); x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineCap = 'round'; x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 6; x.beginPath(); x.moveTo(o.stem[0], o.stem[1]); x.lineTo(clamp(o.stem[0], cx - w / 2 + 20, cx + w / 2 - 20), cy + hh / 2 - 2); x.stroke(); x.restore(); }
+    if (o.stem) { x.save(); x.strokeStyle = '#fff'; x.lineWidth = 3; x.lineCap = 'round'; x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 6; x.beginPath(); x.moveTo(o.stem[0], o.stem[1]); x.lineTo(clamp(o.stem[0], cx - w / 2 + 20, cx + w / 2 - 20), o.stem[1] < cy ? cy - hh / 2 + 2 : cy + hh / 2 - 2); x.stroke(); x.restore(); }
     x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 22; x.shadowOffsetY = 6; rr(cx - w / 2, cy - hh / 2, w, hh, hh / 2); x.fillStyle = o.bg || '#ffffff'; x.fill();
     x.shadowColor = 'transparent'; x.fillStyle = o.fg || '#101a2c'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillText(s, cx - tw / 2, cy + size * .04);
     x.restore(); return w;
@@ -248,7 +251,7 @@ window.__S = (() => {
     const driving = P.moving && P.d !== 1 && g0 >= 0 && g0 < P.FB;
     const c = driving ? P.cx : cam.center; if (!driving) P.cx = [...cam.center];
     // vehicle sits slightly below centre; labels/animals get the room above
-    const PAD = 40, pk = flying ? 0 : f < P.FA ? cam.intro : P.d === 1 ? easeOut(clamp(ub / .45, 0, 1)) : 1;
+    const PAD = 65, pk = flying ? 0 : f < P.FA ? cam.intro : P.d === 1 ? easeOut(clamp(ub / .45, 0, 1)) : 1;
     map.jumpTo({ center: c, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing, padding: { top: cam.padTop != null ? cam.padTop : PAD * pk, left: 0, right: 0, bottom: 0 } });
     await waitRender(f);
     x.clearRect(0, 0, W, H);
@@ -259,9 +262,9 @@ window.__S = (() => {
     const pj = ll => { const p = map.project(ll); return [p.x * dprx * s + ox, p.y * dpry * s + oy]; };   // CSS px -> canvas px -> cover-fit
 
     // subtle vignette (no heavy shades: the map is the star)
-    let g = x.createRadialGradient(W / 2, H / 2, 560, W / 2, H / 2, 1300); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.5)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    g = x.createLinearGradient(0, 0, 0, 520); g.addColorStop(0, 'rgba(3,8,20,.5)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 520);
-    g = x.createLinearGradient(0, H - 560, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.62)'); x.fillStyle = g; x.fillRect(0, H - 560, W, 560);
+    let g = x.createRadialGradient(W / 2, H / 2, 560, W / 2, H / 2, 1300); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.22)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    g = x.createLinearGradient(0, 0, 0, 470); g.addColorStop(0, 'rgba(3,8,20,.42)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 470);
+    g = x.createLinearGradient(0, H - 300, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.4)'); x.fillStyle = g; x.fillRect(0, H - 300, W, 300);
 
     // flight path (day 1)
     if (flying || (P.d === 1 && g0 >= 0 && ub < .3)) {
@@ -283,14 +286,14 @@ window.__S = (() => {
     const rel = P.head - cam.bearing;
 
     // pins + labels ---------------------------------------------------------------
-    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 300 : kind === 'train' ? 150 * vbase / 110 : vbase) * vscale;
+    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 300 : kind === 'train' ? lerp(165, 92, cam.fitE || 0) : vbase) * vscale;
     const labels = [];
     PLACES.forEach((p, i) => {
       if (p.type === 'air' && i !== P.from && i !== P.to) return;
       const [px, py] = pj(p.ll); if (px < -80 || px > W + 80 || py < -80 || py > H + 80) return;
       const onLeg = i >= P.from && i <= P.to, isEnd = i === P.to, isStart = i === P.from && P.moving;
       if (!onLeg) { x.save(); x.globalAlpha = .55; pin(px, py, 9, '#93a4bd'); x.restore(); return; }
-      pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
+      if (Math.hypot(px - vx, py - vy) > 70 || f < P.FA) pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
       if (flying && i !== 0) return;
       // label sits just above its pin (with a stem); it rises above the vehicle while the vehicle is on the pin
       const dv = Math.hypot(px - vx, py - vy), near = clamp(1 - dv / 200, 0, 1), up = lerp(62, 150, ease(near));
@@ -298,15 +301,19 @@ window.__S = (() => {
       if (isEnd) P.destLabel = [clamp(px, 190, W - 190), py - up];
       if (isEnd || isStart) {
         if (isStart && !isEnd) { const e2 = pj(PLACES[P.to].ll); if (Math.hypot(e2[0] - px, e2[1] - py) < 240) return; }
-        if (py - up > 470) labels.push([nameOf(p), px, py - up, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: near < .15 ? [px, py - 16] : null }]);
+        // put the label on the side away from the route, so it never covers the line
+        const ref = pj(posAt(isEnd ? Math.max(P.from, P.to - .06) : Math.min(P.to, P.from + .06))), rx = ref[0] - px, ry = ref[1] - py, rn = Math.hypot(rx, ry) || 1;
+        const ax = -rx / rn, ay = -ry / rn, lx = px + ax * 120 * (1 - near), ly = py + (ay < -.2 ? ay * 95 : ay > .5 ? 95 : -80) * (1 - near) - up * near;
+        if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly];
+        if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: near < .15 ? [px, py] : null }]);
         return;
       }
       // intermediate stops: named while the vehicle passes, and again (small, under the pin) in the final overview
       const nx = i + 1 < P.to ? pj(PLACES[i + 1].ll) : null, crowded = nx && Math.hypot(nx[0] - px, nx[1] - py) < 110;
-      const la = Math.max(clamp(1 - Math.abs(cam.t - i) * 3, 0, 1), fe > .5 && !crowded ? (fe - .5) * 2 : 0);
+      const la = Math.max(clamp(1.7 - Math.abs(cam.t - i) * 4, 0, 1), fe > .5 && !crowded ? (fe - .5) * 2 : 0);
       if (la > .35 && py > 470) labels.push([nameOf(p), px, fe > .5 ? py + 46 : py - up, { size: fe > .5 ? 27 : 32, alpha: la, clamp: true }]);
     });
-    if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0], a[1] + 66, { size: 36, clamp: true }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', b[0], b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: clamp((cam.fly.u - .35) / .1, 0, 1), clamp: true }]); }
+    if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0], a[1] + 150, { size: 36, clamp: true }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', b[0], b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: clamp((cam.fly.u - .35) / .1, 0, 1), clamp: true }]); }
 
     // arrival pulse on the destination pin (under the vehicle)
     if (cam.arr > 0 && P.arrF == null) P.arrF = f;
@@ -357,7 +364,7 @@ window.__S = (() => {
     x.save(); x.translate(W / 2, SAFE_T + 58); x.scale(.85 + .15 * hp, .85 + .15 * hp);
     pill('DIA ' + P.d, 0, 0, { size: 50, weight: 900, padX: 36, bg: '#ff7a1a', fg: '#fff', alpha: ha, ls: 2 }); x.restore();
     x.save(); x.globalAlpha = ha; x.font = `700 32px ${SANS}`; x.letterSpacing = '3px'; x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 14;
-    x.fillText((WDS[dt.getDay()] + ' · ' + P.sd).toUpperCase() + '  ·  SRI LANKA', W / 2 + 1.5, SAFE_T + 148); x.restore();
+    x.fillText((WDS[dt.getDay()] + ' · ' + P.sd).toUpperCase() + ' · SRI LANKA', W / 2 + 1.5, SAFE_T + 148); x.restore();
     if (P.moving && g0 >= 0) {
       const kmNow = Math.round(clamp(kmAt(cam.t) - kmAt(P.from), 0, P.km));
       const kp = P.arrF != null ? 1 + .12 * Math.sin(Math.PI * clamp((f - P.arrF) / 9, 0, 1)) : 1;
