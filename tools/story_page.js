@@ -78,13 +78,14 @@ window.__S = (() => {
     // white tourist van: body paint -> white, pale windows -> dark glass
     recolour(van, (h, sat, v) => (h > 195 && h < 300 && v > .3) ? (sat > .36 ? [255 * (.86 + .14 * v), 255 * (.86 + .14 * v), Math.min(255, 255 * (.86 + .14 * v) + 3)] : (sat > .1 && v > .5 ? [34, 48, 72] : null)) : null);
     // loco in the same blue as the carriages (it came orange)
-    recolour(loco, (h, sat, v) => (h > 8 && h < 58 && sat > .4 && v > .35) ? [42 * v * 1.15, 98 * v * 1.15, 216 * v * 1.15] : (sat < .22 && v > .42 ? [30 * v * 1.3, 58 * v * 1.3, 138 * v * 1.3] : null));
+    recolour(loco, (h, sat, v) => (h > 8 && h < 58 && sat > .4 && v > .35) ? [47 * v * 1.2, 107 * v * 1.2, 255 * v * 1.2] : (sat < .22 && v > .42 ? [238 * v * 1.25, 242 * v * 1.25, 248 * v * 1.25] : null));
+    { const nose = new T.Mesh(new T.BoxGeometry(.3, .16, .03), new T.MeshStandardMaterial({ color: 0xffc83d, roughness: .5 })); nose.position.set(0, .2, .505); loco.add(nose); }
     // blue passenger carriages (Sri Lanka's hill-country train), modelled here: each one is its own
     // unit so the train bends along the track
     const mkCar = () => {
       const g = new T.Group(), M = (c, r = .6) => new T.MeshStandardMaterial({ color: c, roughness: r });
       const add = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
-      const blue = M(0x2a62d8), white = M(0xf2ead8), glass = M(0x101c30, .25), roof = M(0x1e4fb5, .5), dark = M(0x22262d), steel = M(0x5b6470, .4);
+      const blue = M(0x2f6bff), white = M(0xffe9a8), glass = M(0x101c30, .25), roof = M(0xeef2f8, .5), dark = M(0x22262d), steel = M(0x5b6470, .4);
       add(new T.BoxGeometry(.3, .25, .92), blue, 0, .245, 0);                                   // body
       add(new T.BoxGeometry(.304, .045, .924), white, 0, .2, 0);                                // waist stripe
       add(new T.BoxGeometry(.306, .016, .926), M(0xffd23f), 0, .168, 0);                         // yellow line
@@ -97,7 +98,7 @@ window.__S = (() => {
       return g;
     };
     const TS = .46, LS = .58, NCAR = 3, units = [loco]; for (let i = 0; i < NCAR; i++) units.push(mkCar());
-    units.forEach((u, i) => { u.scale.setScalar(i ? TS : LS); u.visible = false; scene.add(u); });
+    units.forEach((u, i) => { if (i) u.scale.setScalar(TS); else u.scale.set(LS, LS * .92, LS * 1.3); u.visible = false; scene.add(u); });
     // airliner, modelled here (clean low-poly, white with a blue tail)
     const plane = new T.Group();
     {
@@ -119,7 +120,7 @@ window.__S = (() => {
     const holder = new T.Group(); scene.add(holder);
     const kinds = { car: van, plane }; Object.values(kinds).forEach(o => { o.visible = false; holder.add(o); });
     van.scale.y = .9;
-    return { T, renderer, scene, cam, holder, kinds, van, units, TS, LS };
+    return { T, renderer, scene, cam, holder, kinds, van, units, TS, LS: LS * 1.3 };
   }
   // yaw (three.js) for a heading given on screen (deg clockwise from screen-up), corrected for the map pitch
   const yawOf = (rel, pitch) => { const a = rel * R; return Math.atan2(Math.sin(a), -Math.cos(a) / Math.max(.3, Math.cos(clamp(pitch, 0, 70) * R))); };
@@ -162,7 +163,7 @@ window.__S = (() => {
       // drive close behind the vehicle (leg >= ~1400 px long on screen); pull back to the whole leg only at the end
       P.zD = clamp(z + 1.9, 9.2, 12); P.fit = { center: [(x0 + x1) / 2, cy], zoom: Math.min(z, P.zD - .5) };
       const pxkm = zz => Math.pow(2, zz) * 512 / (40075 * Math.cos(PLACES[to].ll[1] * R)) * 2;      // output px per km
-      P.vDrive = clamp(.18 * km * pxkm(P.zD), 80, 138); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 64, 96); }
+      P.vDrive = clamp(.18 * km * pxkm(P.zD), 80, 138); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 100, 122); }
     else { P.zD = Math.min(stopZoom(PLACES[to]), 11.6); P.vDrive = P.vEnd = 125; }
     // today's leg is the bright line; earlier days are a thin, dim one
     if (!map.getSource('sttoday')) {
@@ -207,7 +208,7 @@ window.__S = (() => {
     const u = (g - FB) / FC;
     if (moving && P.fit) { // pull back to show the whole leg, then hold
       const e = ease(clamp(u / .8, 0, 1)), c0 = posAt(to), b1 = bearingFor(to);
-      return { t: to, center: [lerp(c0[0], P.fit.center[0], e), lerp(c0[1], P.fit.center[1], e)], zoom: lerp(zStop, P.fit.zoom, e), pitch: lerp(57, 30, e), bearing: b1 * (1 - e), arr: 1, padTop: lerp(65, 70, e), fitE: e };
+      return { t: to, center: [lerp(c0[0], P.fit.center[0], e), lerp(c0[1], P.fit.center[1], e)], zoom: lerp(zStop, P.fit.zoom, e), pitch: lerp(57, 42, e), bearing: b1 * (1 - e), arr: 1, padTop: lerp(65, 70, e), fitE: e };
     }
     return { t: to, center: posAt(to), zoom: zStop + .22 * easeOut(u), pitch: moving ? 46 : 50, bearing: bearingFor(to) + (moving ? 0 : 55) + 12 * u, arr: 1 };
   }
@@ -245,6 +246,7 @@ window.__S = (() => {
   async function frame(f) {
     const cam = camera(f), flying = !!cam.fly, g0 = f - P.FA, ub = g0 / P.FB;
     setProj(flying ? 'globe' : 'mercator');
+    { const sat = flying ? .2 : .48; if (P.sat !== sat) { P.sat = sat; try { map.setPaintProperty('sat', 'raster-saturation', sat); } catch (e) {} } }
     moveDir = 1; setProgress(cam.t);
     { const tr = trailAt(cam.t).slice(Math.max(0, P.n0 - 1)); map.getSource('sttoday').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: tr.length > 1 ? tr : [posAt(cam.t), posAt(cam.t)] } }); }
     if (!P.cx) P.cx = [...cam.center]; else { P.cx[0] += (cam.center[0] - P.cx[0]) * .25; P.cx[1] += (cam.center[1] - P.cx[1]) * .25; }
@@ -263,7 +265,7 @@ window.__S = (() => {
 
     // subtle vignette (no heavy shades: the map is the star)
     let g = x.createRadialGradient(W / 2, H / 2, 560, W / 2, H / 2, 1300); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.22)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    g = x.createLinearGradient(0, 0, 0, 470); g.addColorStop(0, 'rgba(3,8,20,.42)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 470);
+    g = x.createLinearGradient(0, 0, 0, 600); g.addColorStop(0, 'rgba(4,18,12,.58)'); g.addColorStop(1, 'rgba(3,8,20,0)'); x.fillStyle = g; x.fillRect(0, 0, W, 600);
     g = x.createLinearGradient(0, H - 300, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.4)'); x.fillStyle = g; x.fillRect(0, H - 300, W, 300);
 
     // flight path (day 1)
@@ -286,7 +288,7 @@ window.__S = (() => {
     const rel = P.head - cam.bearing;
 
     // pins + labels ---------------------------------------------------------------
-    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 300 : kind === 'train' ? lerp(165, 92, cam.fitE || 0) : vbase) * vscale;
+    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 300 : kind === 'train' ? lerp(165, 128, cam.fitE || 0) : vbase) * vscale;
     const labels = [];
     PLACES.forEach((p, i) => {
       if (p.type === 'air' && i !== P.from && i !== P.to) return;
@@ -303,17 +305,17 @@ window.__S = (() => {
         if (isStart && !isEnd) { const e2 = pj(PLACES[P.to].ll); if (Math.hypot(e2[0] - px, e2[1] - py) < 240) return; }
         // put the label on the side away from the route, so it never covers the line
         const ref = pj(posAt(isEnd ? Math.max(P.from, P.to - .06) : Math.min(P.to, P.from + .06))), rx = ref[0] - px, ry = ref[1] - py, rn = Math.hypot(rx, ry) || 1;
-        const ax = -rx / rn, ay = -ry / rn, lx = px + ax * 120 * (1 - near), ly = py + (ay < -.2 ? ay * 95 : ay > .5 ? 95 : -80) * (1 - near) - up * near;
-        if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly];
-        if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: near < .15 ? [px, py] : null }]);
+        const ax = -rx / rn, ay = -ry / rn, dist = lerp(105, VLEN * .62 + 100, ease(near)), lx = px + ax * dist * 1.15, ly = py + (Math.abs(ay) < .35 ? -.6 : ay) * dist * .9;
+        if (isEnd) P.destLabel = [clamp(lx, 190, W - 190), ly, ly > py];
+        if (ly > 470) labels.push([nameOf(p), lx, ly, { size: 40 * big, alpha: clamp((f - 4) / 10, 0, 1), clamp: true, stem: [px, py] }]);
         return;
       }
       // intermediate stops: named while the vehicle passes, and again (small, under the pin) in the final overview
-      const nx = i + 1 < P.to ? pj(PLACES[i + 1].ll) : null, crowded = nx && Math.hypot(nx[0] - px, nx[1] - py) < 110;
+      const nx = i + 1 < P.to ? pj(PLACES[i + 1].ll) : null, crowded = nx && Math.hypot(nx[0] - px, nx[1] - py) < 130;
       const la = Math.max(clamp(1.7 - Math.abs(cam.t - i) * 4, 0, 1), fe > .5 && !crowded ? (fe - .5) * 2 : 0);
-      if (la > .35 && py > 470) labels.push([nameOf(p), px, fe > .5 ? py + 46 : py - up, { size: fe > .5 ? 27 : 32, alpha: la, clamp: true }]);
+      if (la > .5 && !crowded && py > 470) labels.push([nameOf(p), px, fe > .5 ? py + 46 : py - up, { size: fe > .5 ? 28 : 32, alpha: 1, clamp: true }]);
     });
-    if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0], a[1] + 150, { size: 36, clamp: true }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', b[0], b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: clamp((cam.fly.u - .35) / .1, 0, 1), clamp: true }]); }
+    if (P.d === 1 && flying) { const a = pj(PT_FROM); if (a[0] > -100 && a[0] < W + 100) { pin(a[0], a[1], 14, '#2f7cf6'); pill('Portugal', a[0] - 150, a[1] + 120, { size: 36, clamp: true, stem: [a[0], a[1]] }); } const b = pj(PLACES[0].ll); if (cam.fly.u > .35) labels.push(['Sri Lanka', b[0], b[1] - (Math.hypot(b[0] - vx, b[1] - vy) < 300 ? 250 : 62), { size: 40, alpha: clamp((cam.fly.u - .35) / .1, 0, 1), clamp: true }]); }
 
     // arrival pulse on the destination pin (under the vehicle)
     if (cam.arr > 0 && P.arrF == null) P.arrF = f;
@@ -334,13 +336,21 @@ window.__S = (() => {
       // 26 degrees against the unit in front, so the train stays a train even on a coarse or zoomed-out line
       const lens = V.units.map((u, i) => VLEN * (i ? V.TS * .96 : V.LS) + 5), dirAt = dd => { const qa = pj(pointAt(rp, clamp((dd + step * .8) / rp.len, 0, 1))), qb = pj(pointAt(rp, clamp((dd - step * .8) / rp.len, 0, 1))); const hx = qa[0] - qb[0], hy = qa[1] - qb[1], n = Math.hypot(hx, hy); return n > .5 ? [hx / n, hy / n] : null; };
       const a0r = rel * R; let pd = dirAt(d) || [Math.sin(a0r), -Math.cos(a0r)], px0 = vx, py0 = vy; items = [];
+      const wch = cam.fitE || 0; let back = 0;                    // 0 = each unit on the track, 1 = chained (overview)
       V.units.forEach((u, i) => {
         if (i === 0) { items.push({ x: 0, z: 0, yaw: Math.atan2(pd[0], pd[1] / cp) }); return; }
-        const d2 = d - i * step; if (d2 <= 0) { items.push(null); return; }
-        let nd = dirAt(d2) || pd; const cross = pd[0] * nd[1] - pd[1] * nd[0], dot = pd[0] * nd[0] + pd[1] * nd[1], ang = clamp(Math.atan2(cross, dot), -.34, .34), L = (lens[i - 1] + lens[i]) / 2;
+        const Lk = (lens[i - 1] + lens[i]) / 2; back += Lk; const d2 = d - back / pxkm; if (d2 <= 0) { items.push(null); return; }
+        // chained candidate (bends at most ~20 degrees against the unit in front)
+        let nd = dirAt(d2) || pd; const cross = pd[0] * nd[1] - pd[1] * nd[0], dot = pd[0] * nd[0] + pd[1] * nd[1], ang = clamp(Math.atan2(cross, dot), -.34, .34);
         nd = [pd[0] * Math.cos(ang) - pd[1] * Math.sin(ang), pd[0] * Math.sin(ang) + pd[1] * Math.cos(ang)];
-        px0 -= (pd[0] + nd[0]) * L / 2; py0 -= (pd[1] + nd[1]) * L / 2 * cp; pd = nd;
-        items.push({ x: (px0 - vx) / VLEN, z: (py0 - vy) / VLEN / cp, yaw: Math.atan2(nd[0], nd[1] / cp) });
+        px0 -= (pd[0] + nd[0]) * Lk / 2; py0 -= (pd[1] + nd[1]) * Lk / 2;
+        // on-track candidate: the chord between the unit's two ends on the line
+        const hk = lens[i] * .42 / pxkm, qa = pj(pointAt(rp, clamp((d2 + hk) / rp.len, 0, 1))), qb = pj(pointAt(rp, clamp((d2 - hk) / rp.len, 0, 1)));
+        let tx = (qa[0] + qb[0]) / 2, ty = (qa[1] + qb[1]) / 2, tdx = qa[0] - qb[0], tdy = qa[1] - qb[1]; const tn = Math.hypot(tdx, tdy);
+        if (tn < .5) { tdx = nd[0]; tdy = nd[1]; } else { tdx /= tn; tdy /= tn; }
+        const X = lerp(tx, px0, wch), Y = lerp(ty, py0, wch); let hx = lerp(tdx, nd[0], wch), hy = lerp(tdy, nd[1], wch); const hn = Math.hypot(hx, hy) || 1; hx /= hn; hy /= hn;
+        px0 = X; py0 = Y; pd = [hx, hy];
+        items.push({ x: (X - vx) / VLEN, z: (Y - vy) / VLEN / cp, yaw: Math.atan2(hx, hy / cp) });
       });
     }
     const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items);
@@ -353,7 +363,7 @@ window.__S = (() => {
       const n = P.animals.length, L = P.destLabel || pj(PLACES[P.to].ll);
       P.animals.forEach((e, i) => {
         const a = f - P.arrF - 5 - i * 5; if (a < 0) return;
-        const pop = back(clamp(a / 11, 0, 1)), X = L[0] + (i - (n - 1) / 2) * 92, Y = L[1] - 92 + Math.sin((f + i * 11) / 10) * 4;
+        const pop = back(clamp(a / 11, 0, 1)), X = L[0] + (i - (n - 1) / 2) * 92, Y = L[1] + (L[2] ? 92 : -92) + Math.sin((f + i * 11) / 10) * 4;
         x.save(); x.translate(X, Y); x.scale(pop, pop); x.font = `74px ${EMO}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
         x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 16; x.shadowOffsetY = 6; x.fillText(e, 0, 0); x.restore();
       });
