@@ -8,9 +8,12 @@ OUT = os.path.join(PROJ, "stories")
 FF = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
 args = sys.argv[1:]
 maxf = None
+AT = None
+if args and args[0].startswith("--at="):
+    AT = [int(v) for v in args[0][5:].split(",")]; args = args[1:]
 if args and args[0].startswith("--max="):
     maxf = int(args[0][6:]); args = args[1:]
-STEP = int(os.environ.get("STEP", "2"))
+STEP = int(os.environ.get("STEP", "1"))
 days = [int(a) for a in args] or list(range(1, 16))
 os.makedirs(OUT, exist_ok=True)
 INIT = """
@@ -38,6 +41,12 @@ with sync_playwright() as p:
         tmp = os.path.join(HERE, f"frames_{d}")
         shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
         t0 = time.time()
+        if AT:
+            for f in AT:
+                if f < info["total"]:
+                    url = pg.evaluate(f"__S.frame({f})")
+                    open(os.path.join(HERE, f"test_d{d}_f{f}.jpg"), "wb").write(base64.b64decode(url.split(",", 1)[1]))
+            continue
         for f in range(0, total, STEP):
             url = pg.evaluate(f"__S.frame({f})")
             with open(os.path.join(tmp, f"{f // STEP:04d}.jpg"), "wb") as fh:
@@ -47,7 +56,7 @@ with sync_playwright() as p:
             continue
         out = os.path.join(OUT, f"dia-{d:02d}.mp4")
         subprocess.run([FF, "-y", "-loglevel", "error", "-framerate", str(30 // STEP), "-i", os.path.join(tmp, "%04d.jpg"), "-vf", ("minterpolate=fps=30:mi_mode=blend,format=yuv420p" if STEP > 1 else "format=yuv420p"), "-r", "30",
-                        "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "24", "-preset", "slow",
+                        "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "23", "-maxrate", "3400k", "-bufsize", "6800k", "-preset", "slow",
                         "-movflags", "+faststart", out], check=True)
         print("  ->", out, round(os.path.getsize(out) / 1e6, 1), "MB", flush=True)
         shutil.rmtree(tmp, ignore_errors=True)
