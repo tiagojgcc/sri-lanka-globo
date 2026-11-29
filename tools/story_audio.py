@@ -61,15 +61,14 @@ def make(info, fps, path):
         p = _pluck(f, 1.2, 0.2); _add(L, ta + j * 0.12, p); _add(Rr, ta + j * 0.12, p)
     # pull-back: soft air
     sw = _noise(FC + 0.3, 400, 3000, 0.045, 2) * _env(int((FC + 0.3) * SR), FC * 0.6, 0.3); _add(L, FA + FB, sw); _add(Rr, FA + FB, sw)
-    # print lands: paper swish + soft thud, then a low chord
-    tp = FPs + 0.55
-    sw = _noise(0.35, 1500, 7000, 0.07, 3) * _env(int(0.35 * SR), 0.2, 0.12); _add(L, tp - 0.32, sw); _add(Rr, tp - 0.32, sw)
-    tn = np.arange(int(0.5 * SR)) / SR; thud = 0.32 * np.sin(2 * math.pi * (95 - 60 * tn) * tn) * np.exp(-tn * 13); _add(L, tp, thud); _add(Rr, tp, thud)
-    for f in (293.66, 440.0, 739.99):
-        p = _pluck(f, 2.2, 0.12); _add(L, tp + 0.05, p); _add(Rr, tp + 0.05, p)
-    # hand-off: print slides away
-    th = FPs + 62 / fps
-    sw = _noise(0.5, 900, 5000, 0.06, 4) * _env(int(0.5 * SR), 0.1, 0.35); _add(L, th, sw); _add(Rr, th, sw)
+    if info.get("print"):   # print lands: paper swish + soft thud, then a low chord
+        tp = FPs + 0.55
+        sw = _noise(0.35, 1500, 7000, 0.07, 3) * _env(int(0.35 * SR), 0.2, 0.12); _add(L, tp - 0.32, sw); _add(Rr, tp - 0.32, sw)
+        tn = np.arange(int(0.5 * SR)) / SR; thud = 0.32 * np.sin(2 * math.pi * (95 - 60 * tn) * tn) * np.exp(-tn * 13); _add(L, tp, thud); _add(Rr, tp, thud)
+        for f in (293.66, 440.0, 739.99):
+            p = _pluck(f, 2.2, 0.12); _add(L, tp + 0.05, p); _add(Rr, tp + 0.05, p)
+    if info.get("takeoff"):   # last day: rising air as the plane leaves
+        d2 = total - FPs; sw = _noise(d2, 250, 2600, 0.09, 5) * _env(int(d2 * SR), d2 * 0.7, 0.25); _add(L, FPs, sw); _add(Rr, FPs, sw[::-1])
     mix = np.stack([L, Rr], 1); mix *= _env(n, 0.05, 0.35)[:, None]
     mix = np.tanh(mix * 1.6) * 0.8
     with wave.open(path, "wb") as w:

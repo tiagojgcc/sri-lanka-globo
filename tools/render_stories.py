@@ -25,6 +25,23 @@ try{localStorage.setItem('sl_terrain','0');}catch(e){}
 """
 JS = open(os.path.join(HERE, "story_page.js"), encoding="utf-8").read()
 
+def ensure_server():
+    """Serve the repo on 127.0.0.1:8765 if nothing is listening there yet."""
+    import socket
+    try:
+        socket.create_connection(("127.0.0.1", 8765), timeout=1).close(); return
+    except OSError:
+        pass
+    subprocess.Popen([sys.executable, "-m", "http.server", "8765", "--bind", "127.0.0.1"], cwd=PROJ,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(40):
+        try:
+            socket.create_connection(("127.0.0.1", 8765), timeout=1).close(); return
+        except OSError:
+            time.sleep(0.25)
+
+
+ensure_server()
 with sync_playwright() as p:
     exe = os.environ.get("CHROME_PATH")
     b = p.chromium.launch(executable_path=exe or None, headless=True, args=["--no-sandbox", "--use-angle=swiftshader", "--use-gl=angle", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])

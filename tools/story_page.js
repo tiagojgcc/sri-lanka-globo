@@ -35,26 +35,26 @@ window.__S = (() => {
   // day -> the sight to show on arrival: [photo, subject x, subject y (fractions), label, one dry line, glyph]
   // photos and crops were checked one by one; labels name what the photo really shows
   const SCENE = {
-    1: ['fotos/negombo/2.jpg', .74, .68, 'Lagoa de Negombo', 'Finalmente a caminho.', '✈️'],
-    2: ['fotos/sigiriya/1.jpg', .49, .5, 'Rocha de Sigiriya', '1200 degraus. Dizem que vale a pena.', 'rock'],
-    3: ['fotos/polonnaruwa/2.jpg', .52, .52, 'Buda de Gal Vihara', 'Budas talhados na rocha. E macacos por todo o lado.', 'stupa'],
-    4: ['fotos/dambulla/1.jpg', .52, .4, 'Templo Dourado de Dambulla', 'Um templo dourado. À noite, Kandy.', '🛕'],
-    5: ['fotos/kandy/2.jpg', .42, .3, 'Templo do Dente', 'Sem pressa hoje.', '🛕'],
-    6: ['fotos/nuwaraeliya/1.jpg', .4, .7, 'Plantações de chá', 'O comboio de que toda a gente fala.', '🚂'],
-    7: ['fotos/ella/3.jpg', .35, .45, 'Ponte dos Nove Arcos', 'Ella: ponte, chá e pernas a doer.', 'bridge'],
-    8: ['fotos/tissa/1.jpg', .43, .48, 'Lago de Tissa', 'Amanhã há safari.', 'stupa'],
-    9: ['fotos/animais/leopard/2.jpg', .52, .55, 'Leopardo de Yala', 'Leopardos de manhã, praia à tarde.', '🐆'],
-    10: ['fotos/hiriketiya/2.jpg', .55, .5, 'Baía de Dickwella', 'Modo férias ligado.', '🏄'],
-    11: ['fotos/mirissa/3.jpg', .45, .45, 'Colina dos Coqueiros', 'À procura de baleias.', '🐋'],
-    12: ['fotos/weligama/1.jpg', .68, .48, 'Pescadores em estacas', 'Os pescadores das estacas existem mesmo.', '🎣'],
-    13: ['fotos/galle/1.jpg', .49, .45, 'Farol de Galle', 'Galle. Os portugueses estiveram cá primeiro.', 'lighthouse'],
-    14: ['fotos/colombo/2.jpg', .62, .5, 'Mesquita Vermelha', 'Última volta.', 'skyline'],
-    15: ['fotos/colombo/5.jpg', .5, .35, 'Regresso a casa', 'Até já, Sri Lanka.', '✈️']
+    1: [null, 0, 0, '', '', '✈️'],
+    2: ['fotos/sigiriya/1.jpg', .49, .5, 'Rocha de Sigiriya', '', 'rock'],
+    3: ['fotos/polonnaruwa/2.jpg', .52, .52, 'Buda de Gal Vihara', '', 'stupa'],
+    4: ['fotos/dambulla/1.jpg', .52, .4, 'Templo Dourado de Dambulla', '', '🛕'],
+    5: ['fotos/kandy/2.jpg', .42, .3, 'Templo do Dente', '', '🛕'],
+    6: ['fotos/ella/3.jpg', .35, .45, 'Ponte dos Nove Arcos', '', '🚂'],
+    7: ['fotos/ella/2.jpg', .45, .45, "Little Adam's Peak", '', 'bridge'],
+    8: [null, 0, 0, '', '', 'stupa'],
+    9: ['fotos/animais/leopard/2.jpg', .52, .55, 'Leopardo de Yala', '', '🏄'],
+    10: [null, 0, 0, '', '', '🏄'],
+    11: ['fotos/mirissa/3.jpg', .45, .45, 'Colina dos Coqueiros', '', '🐋'],
+    12: ['fotos/weligama/1.jpg', .68, .48, 'Pescadores em estacas', '', '🎣'],
+    13: ['fotos/galle/1.jpg', .49, .45, 'Farol de Galle', '', 'lighthouse'],
+    14: ['fotos/colombo/2.jpg', .62, .5, 'Mesquita Vermelha', '', 'skyline'],
+    15: [null, 0, 0, '', '', '✈️']
   };
   const imgCache = {}, loadImg = src => imgCache[src] || (imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }));
   function findCredit(path) { let hit = null; const walk = o => { if (hit || !o || typeof o !== 'object') return; if (o.f === path && o.a) { hit = o; return; } (Array.isArray(o) ? o : Object.values(o)).forEach(walk); }; try { walk(CREDITS); walk(EXTRA); } catch (e) {} return hit; }
   const SNAP = document.createElement('canvas'); SNAP.width = W; SNAP.height = H; let hasSnap = false;
-  const FPR = 84;                             // frames of the closing "print" scene (map is frozen under it)
+  const FPR = 72, FHOLD = 20, FOFF = 66;   // closing scene: print / plain hold / take-off (day 15)                             // frames of the closing "print" scene (map is frozen under it)
   let P = null, V = null, ready = null, curProj = null;
   const SM = k => 1 - Math.pow(1 - k, window.__STEP || 1);   // per-frame smoothing, corrected when frames are skipped
   // MapLibre's globe projection draws pitched close-ups shifted from map.project(); mercator is exact.
@@ -88,6 +88,7 @@ window.__S = (() => {
       return out;
     }
     const van = norm(await load('/tools/models/van.glb'));
+    const jeep = norm(await load('/tools/models/suv.glb'));
     const loco = norm(await load('/tools/models/train-diesel-a.glb'));
     // recolour a model's palette texture: fn(h, sat, val) -> [r,g,b] (0..255) or null to keep the pixel
     const recolour = (root, fn) => { const done = new Map();
@@ -101,6 +102,8 @@ window.__S = (() => {
         o.material = o.material.clone(); o.material.map = done.get(src); o.material.needsUpdate = true; }); };
     // white tourist van: body paint -> white, pale windows -> dark glass
     recolour(van, (h, sat, v) => (h > 195 && h < 300 && v > .3) ? (sat > .36 ? [255 * (.86 + .14 * v), 255 * (.86 + .14 * v), Math.min(255, 255 * (.86 + .14 * v) + 3)] : (sat > .1 && v > .5 ? [34, 48, 72] : null)) : null);
+    // safari jeep: any saturated body paint (not the red/orange/yellow lamps) becomes olive green
+    recolour(jeep, (h, sat, v) => (sat > .3 && v > .3 && h > 70) ? [92 * v * 1.25, 122 * v * 1.25, 58 * v * 1.25] : null);
     // loco in the same blue as the carriages (it came orange)
     recolour(loco, (h, sat, v) => (h > 8 && h < 58 && sat > .4 && v > .35) ? [47 * v * 1.2, 107 * v * 1.2, 255 * v * 1.2] : (sat < .22 && v > .42 ? [238 * v * 1.25, 242 * v * 1.25, 248 * v * 1.25] : null));
     { const nose = new T.Mesh(new T.BoxGeometry(.3, .16, .03), new T.MeshStandardMaterial({ color: 0xffc83d, roughness: .5 })); nose.position.set(0, .2, .505); loco.add(nose); }
@@ -123,26 +126,33 @@ window.__S = (() => {
     };
     const TS = .46, LS = .58, NCAR = 2, units = [loco]; for (let i = 0; i < NCAR; i++) units.push(mkCar());
     units.forEach((u, i) => { if (i) u.scale.setScalar(TS); else u.scale.set(LS, LS * .92, LS * 1.3); u.visible = false; scene.add(u); });
-    // airliner, modelled here (clean low-poly, white with a blue tail)
+    // airliner, modelled here: tapered fuselage, cockpit, window line, swept wings with winglets, engines, coloured tail
     const plane = new T.Group();
     {
-      const white = new T.MeshStandardMaterial({ color: 0xf7f9fc, roughness: .45, metalness: .05 }), blue = new T.MeshStandardMaterial({ color: 0x1f5fbf, roughness: .5 }),
-        dark = new T.MeshStandardMaterial({ color: 0x1b2a44, roughness: .4 }), grey = new T.MeshStandardMaterial({ color: 0xb9c2cf, roughness: .5 });
-      const add = (geo, mat, px, py, pz, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.castShadow = true; plane.add(m); return m; };
-      add(new T.CapsuleGeometry(.075, .72, 8, 20), white, 0, 0, 0, Math.PI / 2);                          // fuselage along Z
-      add(new T.SphereGeometry(.0755, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, .012, .33, Math.PI / 2.6).scale.set(.8, .55, .8); // cockpit glass
-      const wing = (sx) => { const s = new T.Shape(); s.moveTo(0, .1); s.lineTo(sx * .5, -.12); s.lineTo(sx * .5, -.2); s.lineTo(0, -.1); s.closePath(); return new T.ExtrudeGeometry(s, { depth: .018, bevelEnabled: false }); };
-      add(wing(1), white, .05, -.02, .02, Math.PI / 2); add(wing(-1), white, -.05, -.02, .02, Math.PI / 2);
-      const tailw = (sx) => { const s = new T.Shape(); s.moveTo(0, .06); s.lineTo(sx * .2, -.03); s.lineTo(sx * .2, -.08); s.lineTo(0, -.05); s.closePath(); return new T.ExtrudeGeometry(s, { depth: .014, bevelEnabled: false }); };
-      add(tailw(1), white, .03, .03, -.38, Math.PI / 2); add(tailw(-1), white, -.03, .03, -.38, Math.PI / 2);
-      const fin = new T.Shape(); fin.moveTo(.08, 0); fin.lineTo(-.1, .2); fin.lineTo(-.16, .2); fin.lineTo(-.1, 0); fin.closePath();
-      add(new T.ExtrudeGeometry(fin, { depth: .016, bevelEnabled: false }), blue, -.008, .06, -.36, 0, -Math.PI / 2);
-      [-.2, .2].forEach(ex => { add(new T.CylinderGeometry(.034, .03, .15, 16), grey, ex, -.065, .03, Math.PI / 2); add(new T.CylinderGeometry(.027, .027, .01, 16), dark, ex, -.065, .108, Math.PI / 2); });
-      [-1, 1].forEach(sd => add(new T.BoxGeometry(.004, .016, .5), dark, sd * .074, .012, .02));          // window bands
-      plane.scale.setScalar(1.25);
+      const M = (c, r = .42, m = .08) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+      const white = M(0xe8edf3), belly = M(0xc4ccd6), accent = M(0xff6b1a, .5), navy = M(0x15305e, .5), glass = M(0x0d1826, .2, .3), metal = M(0x9aa5b3, .35, .4), dark = M(0x1c232d, .5);
+      const add = (geo, mat, px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0, par = plane) => { const m = new T.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.castShadow = true; par.add(m); return m; };
+      const prof = [[0, -.5], [.022, -.485], [.045, -.42], [.066, -.3], [.078, -.16], [.08, .22], [.076, .32], [.062, .41], [.04, .465], [.018, .492], [0, .5]].map(q => new T.Vector2(q[0], q[1]));
+      add(new T.LatheGeometry(prof, 28), white, 0, 0, 0, Math.PI / 2);                                   // fuselage, nose towards +Z
+      add(new T.BoxGeometry(.1, .012, .62), belly, 0, -.066, -.02);                                        // belly fairing
+      add(new T.BoxGeometry(.088, .026, .06), glass, 0, .043, .405, -.5);                                  // windscreen
+      [-1, 1].forEach(sd => { add(new T.BoxGeometry(.004, .013, .56), glass, sd * .0795, .022, .02); add(new T.BoxGeometry(.004, .011, .7), accent, sd * .08, -.004, -.02); });
+      const flat = pts => { const sh = new T.Shape(); pts.forEach((q, i) => i ? sh.lineTo(q[0], q[1]) : sh.moveTo(q[0], q[1])); sh.closePath(); return sh; };
+      [-1, 1].forEach(sd => {
+        const g = new T.Group(); g.rotation.z = sd * .075; plane.add(g);                                     // dihedral
+        add(new T.ExtrudeGeometry(flat([[sd * .05, .12], [sd * .54, -.13], [sd * .54, -.2], [sd * .05, -.1]]), { depth: .02, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 2 }), white, 0, -.012, 0, Math.PI / 2, 0, 0, g);
+        add(new T.BoxGeometry(.012, .075, .07), accent, sd * .545, .02, -.185, .25, 0, 0, g);              // winglet
+        add(new T.CylinderGeometry(.04, .034, .17, 20), metal, sd * .2, -.075, .045, Math.PI / 2, 0, 0, g); // engine
+        add(new T.CylinderGeometry(.033, .033, .012, 20), dark, sd * .2, -.075, .132, Math.PI / 2, 0, 0, g);
+        add(new T.BoxGeometry(.012, .04, .09), white, sd * .2, -.04, .03, 0, 0, 0, g);                      // pylon
+        add(new T.ExtrudeGeometry(flat([[sd * .03, .04], [sd * .23, -.07], [sd * .23, -.115], [sd * .03, -.055]]), { depth: .012, bevelEnabled: false }), white, 0, .03, -.39, Math.PI / 2);
+      });
+      add(new T.ExtrudeGeometry(flat([[-.27, .06], [-.43, .27], [-.5, .27], [-.47, .06]]), { depth: .016, bevelEnabled: false }), accent, .008, 0, 0, 0, -Math.PI / 2);   // fin
+      add(new T.ExtrudeGeometry(flat([[-.3, .06], [-.35, .125], [-.47, .125], [-.47, .06]]), { depth: .0165, bevelEnabled: false }), navy, .0083, 0, 0, 0, -Math.PI / 2);
+      plane.scale.setScalar(1.3);
     }
     const holder = new T.Group(); scene.add(holder);
-    const kinds = { car: van, plane }; Object.values(kinds).forEach(o => { o.visible = false; holder.add(o); });
+    const kinds = { car: van, plane, jeep }; Object.values(kinds).forEach(o => { o.visible = false; holder.add(o); });
     van.scale.y = .9;
     return { T, renderer, scene, cam, holder, kinds, van, units, TS, LS: LS * 1.3 };
   }
@@ -174,9 +184,10 @@ window.__S = (() => {
     else { from = to; for (let i = to; i >= 0; i--) { if (PLACES[i].sd === sd) from = i - 1; else break; } from = Math.max(0, from); }
     if (d === 1) { from = 0; to = 1; }
     const km = kmAt(to) - kmAt(from), moving = to > from;
-    const FA = d === 1 ? 112 : 30, FB = d === 1 ? 62 : moving ? 138 : 96, FC = 28;     // same travel time every day => same calm pace
+    const yi = PLACES.findIndex(q => q.id === 'yala'), safari = (yi > from && yi < to) ? yi : null;      // safari day: jeep to the park, a loop inside, then the van again
+    const FA = d === 1 ? 112 : 30, FB = d === 1 ? 62 : safari != null ? 222 : moving ? 138 : 96, FC = 28;     // same travel time every day => same calm pace
     const animals = (ANIM[PLACES[to].id] || []).map(a => a[0]);
-    P = { d, sd, from, to, km, moving, FA, FB, FC, FPs: FA + FB + FC, total: FA + FB + FC + FPR, animals, zT: clamp(11.9 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.5, 10.6), cx: null, head: bearingFor(from) + 40, lastT: null };
+    P = { d, sd, from, to, km, moving, safari, FA, FB, FC, FPs: FA + FB + FC, total: FA + FB + FC + (SCENE[d][0] ? FPR : d === 15 ? FOFF : FHOLD), animals, zT: clamp(11.9 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.5, 10.6), cx: null, head: bearingFor(from) + 40, lastT: null };
     exitCity(true); closeCard(); token++; map.stop(); setProj('mercator');
     // end framing: the whole leg of the day
     if (moving) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const acc = q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); };
@@ -190,7 +201,7 @@ window.__S = (() => {
       P.zD = clamp(Math.log2(2100 / (km * pxkm(0))), 9.6, 12.2); P.fit = { center: [(x0 + x1) / 2, cy], zoom: Math.min(z, P.zD - .5) };
       P.vDrive = clamp(.18 * km * pxkm(P.zD), 80, 138); P.vEnd = clamp(.18 * km * pxkm(P.fit.zoom), 88, 108); }
     else { P.zD = Math.min(stopZoom(PLACES[to]), 11.6); P.vDrive = P.vEnd = 125; }
-    { const sc = SCENE[d]; hasSnap = false; P.photo = await loadImg(sc[0]); P.sc = sc; const cr = findCredit(sc[0]); P.credit = cr ? 'Foto: ' + cr.a.replace(/\s*\(.*$/, '') + ' · ' + cr.l : ''; }
+    { const sc = SCENE[d]; hasSnap = false; P.photo = sc[0] ? await loadImg(sc[0]) : null; P.sc = sc; const cr = findCredit(sc[0]); P.credit = cr ? 'Foto: ' + cr.a.replace(/\s*\(.*$/, '') + ' · ' + cr.l : ''; }
     // today's leg is the bright line; earlier days are a thin, dim one
     if (!map.getSource('sttoday')) {
       map.addSource('sttoday', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [PLACES[0].ll, PLACES[0].ll] } } });
@@ -202,7 +213,7 @@ window.__S = (() => {
     P.n0 = trailAt(from).length; const railToday = from < RAIL_I && to >= RAIL_I;
     map.setPaintProperty('rail-core', 'line-opacity', railToday ? 1 : .3); map.setPaintProperty('rail-ties', 'line-opacity', railToday ? 1 : .3);
     try { map.setPaintProperty('sat', 'raster-brightness-min', window.__MAPSOFT ? .22 : .17); map.setPaintProperty('sat', 'raster-saturation', window.__MAPSOFT ? .05 : .48); map.setPaintProperty('sat', 'raster-contrast', window.__MAPSOFT ? -.08 : .2); map.setPaintProperty('all-line', 'line-opacity', .35); } catch (e) {}
-    return { total: P.total, from, to, km: Math.round(km), FA, FB, FC, FPs: P.FPs, FPR, moving, fly: d === 1 };
+    return { total: P.total, from, to, km: Math.round(km), FA, FB, FC, FPs: P.FPs, FPR, moving, fly: d === 1, print: !!SCENE[d][0], takeoff: d === 15 };
   }
 
   function camera(f) {
@@ -222,10 +233,17 @@ window.__S = (() => {
       const u = g / FB;
       if (moving) {
         // one calm, continuous move: constant speed measured in km (not in stops), with a short soft start and stop
-        const A = .1, B = .16, N = 1 - A / 2 - B / 2, sv = u < A ? (u * u / (2 * A)) / N : u <= 1 - B ? (A / 2 + (u - A)) / N : (N - (1 - u) * (1 - u) / (2 * B)) / N;
-        let kmT = clamp(sv, 0, 1) * P.km, t = to;
-        for (let i = from; i < to; i++) { const seg = PLACES[i + 1].km || 0; if (kmT <= seg || i === to - 1) { t = i + (seg > 0 ? clamp(kmT / seg, 0, 1) : 1); break; } kmT -= seg; }
+        const A = .1, B = .16, N = 1 - A / 2 - B / 2, trap = w => clamp(w < A ? (w * w / (2 * A)) / N : w <= 1 - B ? (A / 2 + (w - A)) / N : (N - (1 - w) * (1 - w) / (2 * B)) / N, 0, 1);
+        const along = (i0, i1, fr) => { let tot = 0; for (let i = i0; i < i1; i++) tot += PLACES[i + 1].km || 0; let kmT = fr * tot; for (let i = i0; i < i1; i++) { const seg = PLACES[i + 1].km || 0; if (kmT <= seg || i === i1 - 1) return i + (seg > 0 ? clamp(kmT / seg, 0, 1) : 1); kmT -= seg; } return i1; };
         let zoom = zStop, pitch = 52, bearing = bearingFor(to);       // no zoom or bearing change while travelling
+        if (P.safari != null) {   // jeep to the park, a slow loop inside it (camera closer), then the van carries on
+          const S = P.safari, U1 = .25, U2 = .56, ZS = 1.5;
+          if (u < U1) { const w = u / U1, t1 = along(from, S, trap(w)); return { t: t1, center: posAt(t1), zoom: zoom + ZS * ease(clamp((w - .55) / .45, 0, 1)), pitch, bearing, arr: 0, jeep: true }; }
+          if (u < U2) return { t: S, center: PLACES[S].ll, zoom: zoom + ZS, pitch, bearing, arr: 0, jeep: true, loop: (u - U1) / (U2 - U1) };
+          const w = (u - U2) / (1 - U2), t3 = along(S, to, trap(w));
+          return { t: t3, center: posAt(t3), zoom: zoom + ZS * (1 - ease(clamp(w / .2, 0, 1))), pitch, bearing, arr: clamp((u - .95) / .05, 0, 1), after: w };
+        }
+        const t = along(from, to, trap(u));
         if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.4, zoom, k); pitch = lerp(34, pitch, k); bearing = lerp(0, bearing, k); }
         return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .93) / .07, 0, 1) };
       }
@@ -304,13 +322,15 @@ window.__S = (() => {
     }
 
     // vehicle position / heading ------------------------------------------------
-    const pos = flying ? cam.fly.pos : posAt(cam.t), [vx, vy] = pj(pos);
-    const kind = flying ? 'plane' : (P.moving ? vehicleKind() : 'car');   // on a no-travel day the van is parked, never the train
+    const loopAt = ph => { const b = PLACES[P.safari].ll, a = 2 * Math.PI * clamp(ph, 0, 1); return [b[0] + .034 * (1 - Math.cos(a)), b[1] + .027 * Math.sin(a)]; };
+    const pos = flying ? cam.fly.pos : cam.loop != null ? loopAt(cam.loop) : posAt(cam.t), [vx, vy] = pj(pos);
+    const kind = flying ? 'plane' : cam.jeep ? 'jeep' : (P.moving ? vehicleKind() : 'car');   // on a no-travel day the van is parked, never the train
     let a0 = null, a1 = null;
     if (flying) { a0 = pos; a1 = gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .004)); }
     else if (P.moving && g0 >= 0) {   // tangent over a window measured on screen (>= 45 px each way): matches what the eye sees at any zoom
       const here = pj(pos), far = dir => { let q = pos; for (let k = 1; k <= 40; k++) { const tt = clamp(cam.t + dir * k * .008, P.from, P.to); q = posAt(tt); const s2 = pj(q); if (Math.hypot(s2[0] - here[0], s2[1] - here[1]) >= 45 || tt === P.from || tt === P.to) break; } return q; };
       a0 = far(-1); a1 = far(1);
+      if (cam.loop != null) { a0 = loopAt(cam.loop - .03); a1 = loopAt(cam.loop + .03); }
     }
     if (a0 && (Math.abs(a1[0] - a0[0]) + Math.abs(a1[1] - a0[1]) > 1e-7)) {
       const q0 = pj(a0), q1 = pj(a1), scr = Math.atan2(q1[0] - q0[0], -(q1[1] - q0[1])) / R;   // screen heading, clockwise from up
@@ -319,13 +339,13 @@ window.__S = (() => {
     const rel = P.head - cam.bearing;
 
     // pins + labels ---------------------------------------------------------------
-    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 300 : kind === 'train' ? lerp(165, 96, cam.fitE || 0) : vbase) * vscale;
+    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 370 : kind === 'train' ? lerp(165, 96, cam.fitE || 0) : vbase) * vscale;
     const labels = [];
     PLACES.forEach((p, i) => {
       if (p.type === 'air' && i !== P.from && i !== P.to) return;
       const [px, py] = pj(p.ll); if (px < -80 || px > W + 80 || py < -80 || py > H + 80) return;
       const onLeg = i >= P.from && i <= P.to, isEnd = i === P.to, isStart = i === P.from && P.moving;
-      if (!onLeg) { x.save(); x.globalAlpha = .55; pin(px, py, 9, '#93a4bd'); x.restore(); return; }
+      if (!onLeg) { if (!flying) { x.save(); x.globalAlpha = .55; pin(px, py, 9, '#93a4bd'); x.restore(); } return; }
       const nxp = (!isEnd && !isStart && i + 1 < P.to) ? pj(PLACES[i + 1].ll) : null, twin = nxp && Math.hypot(nxp[0] - px, nxp[1] - py) < 130;
       if ((Math.hypot(px - vx, py - vy) > 70 || f < P.FA || !P.moving) && !(twin && (cam.fitE || 0) > .3)) pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
       if (flying && i !== 0) return;
@@ -349,6 +369,7 @@ window.__S = (() => {
 
     labels.forEach(l => { if (l[3].stem) pill(l[0], l[1], l[2], Object.assign({}, l[3], { only: 'stem' })); });   // leader lines go under the vehicle
     if (cam.arr > 0 && P.arrF == null) P.arrF = f; else if (cam.arr === 0) P.arrF = null;
+    P.endPt = pj(PLACES[P.to].ll);
 
     // the 3D vehicle ---------------------------------------------------------------
     const movingNow = flying || (P.moving && g0 >= 0 && ub < 1);
@@ -385,6 +406,17 @@ window.__S = (() => {
     if (flying || P.moving) { const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items); x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, vr.sz * kk, vr.sz * kk); }
     labels.forEach(l => pill(l[0], l[1], l[2], Object.assign({}, l[3], { only: 'pill' })));
 
+    // safari: the animals show up around the loop while the jeep is in the park
+    if (P.safari != null && (cam.loop != null || (cam.after != null && cam.after < .22))) {
+      const b = PLACES[P.safari].ll, ph = cam.loop != null ? cam.loop : 1, fade = cam.after != null ? 1 - cam.after / .22 : 1;
+      { x.save(); x.globalAlpha = fade; x.setLineDash([4, 16]); x.lineCap = 'round'; x.lineWidth = 6; x.strokeStyle = '#ffe9a8'; x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 8; x.beginPath();
+        for (let k = 0; k <= 40; k++) { const q = pj(loopAt(ph * k / 40)); k ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); } x.stroke(); x.restore(); }   // the jeep's track in the park
+      [['🐆', .058, .05, .12], ['🐘', .085, -.03, .4], ['🐊', .01, -.055, .66]].forEach(([g, dx, dy, at]) => {
+        if (ph < at) return; const q = pj([b[0] + dx, b[1] + dy]), k = back(clamp((ph - at) / .09, 0, 1)) * .82;
+        x.save(); x.globalAlpha = fade; x.translate(q[0], q[1]); x.scale(k, k); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 20; x.shadowOffsetY = 8;
+        x.fillStyle = '#ff6b1a'; x.beginPath(); x.arc(0, 0, 54, 0, Math.PI * 2); x.fill(); x.shadowColor = 'transparent'; x.lineWidth = 5; x.strokeStyle = '#fff'; x.stroke(); glyph(g); x.restore();
+      });
+    }
     // the sight of the day pops up as a pin when we arrive
     if (P.arrF != null && !flying) {
       const q = pj(PLACES[P.to].ll), a = f - P.arrF, pop = back(clamp(a / 12, 0, 1)), L = P.destLabel;
@@ -425,23 +457,26 @@ window.__S = (() => {
   function printFrame(v) {
     const sc = P.sc, im = P.photo, PW = 700, PH = 875, B = 16, CAP = 124, CW = PW + 2 * B, CH = PH + B + CAP, cx = W / 2, cy = 968;
     x.clearRect(0, 0, W, H); x.drawImage(SNAP, 0, 0);
+    if (!im) {
+      if (P.d === 15) {   // last day: the plane takes off from the airport and leaves the frame
+        const u = clamp(v / (FOFF - 6), 0, 1), e = u * u, q = P.endPt || [W / 2, H / 2], px = q[0] + e * 520, py = q[1] - e * 1500;
+        const vr = renderVehicle('plane', 19, lerp(40, 55, e), .05 + .5 * e, -.1 * e, null), kk = lerp(170, 420, e) / PXU;
+        x.drawImage(vr.cv, px - vr.gx * kk, py - vr.gy * kk, vr.sz * kk, vr.sz * kk);
+      }
+      return;
+    }
     x.fillStyle = `rgba(11,15,20,${.5 * ease(clamp(v / 18, 0, 1))})`; x.fillRect(0, 0, W, H);
-    const rise = 1 - Math.pow(1 - clamp(v / 26, 0, 1), 5), oy = (1 - rise) * 1500, rot = (-8 + 5 * rise) * R, grow = 1 + .035 * ease(clamp((v - 44) / 20, 0, 1));
-    const out = Math.pow(clamp((v - 62) / 18, 0, 1), 2);     // hand-off: the print drops away
-    const card = (r, fill, dy = 0, sc = grow) => { x.save(); x.translate(cx, cy + oy + dy); x.rotate(r); x.scale(sc, sc); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 80; x.shadowOffsetY = 30; x.fillStyle = fill; x.fillRect(-CW / 2, -CH / 2, CW, CH); x.shadowColor = 'transparent'; };
-    // blank prints fanning out behind
+    const rise = 1 - Math.pow(1 - clamp(v / 26, 0, 1), 5), oy = (1 - rise) * 1500, rot = (-8 + 5 * rise) * R, grow = 1 + .03 * clamp((v - 26) / (FPR - 26), 0, 1);
+    const card = (r, fill) => { x.save(); x.translate(cx, cy + oy); x.rotate(r); x.scale(grow, grow); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 80; x.shadowOffsetY = 30; x.fillStyle = fill; x.fillRect(-CW / 2, -CH / 2, CW, CH); x.shadowColor = 'transparent'; };
     const fan = easeOut(clamp((v - 20) / 16, 0, 1));
-    [[9, '#ece7dd'], [4, '#f6f2ea']].forEach(([deg, col], bi) => { const st = bi ? out : 0; card((rot + (deg + 3) * R * fan) * (1 - st), col, 0, grow + .03 * st); x.fillStyle = bi ? '#e7e1d6' : '#ddd6ca'; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); x.restore(); });
-    // the print
-    card(rot - .12 * out, '#faf7f0', out * 1900);
+    [[9, '#ece7dd'], [4, '#f3efe7']].forEach(([deg, col]) => { card(rot + (deg + 3) * R * fan, col); x.fillStyle = '#ddd6ca'; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); x.restore(); });
+    card(rot, '#faf7f0');
     x.save(); x.beginPath(); x.rect(-PW / 2, -CH / 2 + B, PW, PH); x.clip();
-    if (im) {
-      const k = Math.max(PW / im.width, PH / im.height) * (1 + .06 * v / FPR), w = im.width * k, h = im.height * k;
+    { const k = Math.max(PW / im.width, PH / im.height) * (1 + .06 * v / FPR), w = im.width * k, h = im.height * k;
       const ix = clamp(-sc[1] * w + PW / 2, PW - w, 0) - PW / 2, iy = clamp(-sc[2] * h + PH / 2, PH - h, 0) - CH / 2 + B;
       x.filter = 'contrast(1.08) saturate(.92)'; x.drawImage(im, ix, iy, w, h); x.filter = 'none';
       x.globalCompositeOperation = 'multiply'; x.fillStyle = 'rgba(255,233,210,.5)'; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); x.globalCompositeOperation = 'source-over';
-      const g = x.createRadialGradient(0, -CH / 2 + B + PH / 2, PH * .35, 0, -CH / 2 + B + PH / 2, PH * .8); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.22)'); x.fillStyle = g; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH);
-    }
+      const g = x.createRadialGradient(0, -CH / 2 + B + PH / 2, PH * .35, 0, -CH / 2 + B + PH / 2, PH * .8); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.22)'); x.fillStyle = g; x.fillRect(-PW / 2, -CH / 2 + B, PW, PH); }
     x.restore();
     const ty = -CH / 2 + B + PH; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
     let z = 50; x.font = `800 ${z}px ${SANS}`; while (x.measureText(sc[3]).width > PW - 8 && z > 34) { z -= 2; x.font = `800 ${z}px ${SANS}`; }
@@ -449,10 +484,6 @@ window.__S = (() => {
     x.font = `600 26px ${SANS}`; x.fillStyle = '#8a8178'; x.fillText('DIA ' + P.d + (P.moving ? ' · ' + Math.round(P.km) + ' km' : ' · ' + nameOf(PLACES[P.to])), -PW / 2 + 4, ty + 100);
     if (P.credit) { x.font = `500 16px ${SANS}`; x.fillStyle = '#aba298'; x.textAlign = 'right'; let cr = P.credit; while (x.measureText(cr).width > 330 && cr.length > 12) cr = cr.slice(0, -2); x.fillText(cr === P.credit ? cr : cr + '…', PW / 2 - 4, ty + 100); }
     x.restore();
-    // one line at a time under the print: first the dry line, then the hand-off
-    const t1 = 0, t2 = clamp((v - 46) / 8, 0, 1), ly = Math.min(SAFE_B - 12, cy + CH / 2 + 84);
-    const line = (s2, a, w8) => { if (a <= 0) return; x.save(); x.globalAlpha = a; let zz = 40; x.font = `${w8} ${zz}px ${SANS}`; while (x.measureText(s2).width > W - 150 && zz > 28) { zz -= 2; x.font = `${w8} ${zz}px ${SANS}`; } x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 16; x.fillText(s2, W / 2, ly); x.restore(); };
-    line(sc[4], t1, 600); line('Agora as nossas →', t2, 800);
   }
 
   async function frame(f) {
