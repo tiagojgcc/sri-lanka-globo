@@ -54,7 +54,7 @@ window.__S = (() => {
   const imgCache = {}, loadImg = src => imgCache[src] || (imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }));
   function findCredit(path) { let hit = null; const walk = o => { if (hit || !o || typeof o !== 'object') return; if (o.f === path && o.a) { hit = o; return; } (Array.isArray(o) ? o : Object.values(o)).forEach(walk); }; try { walk(CREDITS); walk(EXTRA); } catch (e) {} return hit; }
   const SNAP = document.createElement('canvas'); SNAP.width = W; SNAP.height = H; let hasSnap = false;
-  const FPR = 72, FHOLD = 20, FOFF = 66;   // closing scene: print / plain hold / take-off (day 15)                             // frames of the closing "print" scene (map is frozen under it)
+  const FPR = 72, FHOLD = 20, FOFF = 66, LAND = 42, SWAP = 14;   // closing scene: print / plain hold / take-off (day 15)                             // frames of the closing "print" scene (map is frozen under it)
   let P = null, V = null, ready = null, curProj = null;
   const SM = k => 1 - Math.pow(1 - k, window.__STEP || 1);   // per-frame smoothing, corrected when frames are skipped
   // MapLibre's globe projection draws pitched close-ups shifted from map.project(); mercator is exact.
@@ -185,7 +185,7 @@ window.__S = (() => {
     if (d === 1) { from = 0; to = 1; }
     const km = kmAt(to) - kmAt(from), moving = to > from;
     const yi = PLACES.findIndex(q => q.id === 'yala'), safari = (yi > from && yi < to) ? yi : null;      // safari day: jeep to the park, a loop inside, then the van again
-    const FA = d === 1 ? 112 : 30, FB = d === 1 ? 62 : safari != null ? 222 : moving ? 138 : 96, FC = 28;     // same travel time every day => same calm pace
+    const FA = d === 1 ? 112 : 30, FB = d === 1 ? LAND + SWAP + 70 : safari != null ? 222 : moving ? 138 : 96, FC = 28;     // same travel time every day => same calm pace
     const animals = (ANIM[PLACES[to].id] || []).map(a => a[0]);
     P = { d, sd, from, to, km, moving, safari, FA, FB, FC, FPs: FA + FB + FC, total: FA + FB + FC + (SCENE[d][0] ? FPR : d === 15 ? FOFF : FHOLD), animals, zT: clamp(11.9 - 0.95 * Math.log2(Math.max(km, 4) / 5), 8.5, 10.6), cx: null, head: bearingFor(from) + 40, lastT: null };
     exitCity(true); closeCard(); token++; map.stop(); setProj('mercator');
@@ -223,7 +223,7 @@ window.__S = (() => {
       const u = f / FA;
       if (d === 1) {
         const e = ease(clamp(u * 1.02, 0, 1)) * .8 + u * .2, pos = gc(PT_FROM, PLACES[0].ll, Math.min(1, e)), dz = clamp((u - .78) / .22, 0, 1);
-        return { t: 0, center: pos, zoom: lerp(3.1, 6.4, ease(dz)), pitch: lerp(18, 34, ease(dz)), bearing: 0, fly: { e: Math.min(1, e), pos, u }, arr: 0 };
+        return { t: 0, center: pos, zoom: lerp(3.1, 7.2, ease(dz)), pitch: lerp(18, 34, ease(dz)), bearing: 0, fly: { e: Math.min(1, e), pos, u }, arr: 0 };
       }
       const e = ease(u), s = posAt(from);
       return { t: from, center: [lerp(ISLAND[0], s[0], e), lerp(ISLAND[1], s[1], e)], zoom: lerp(ZI, zStop - (moving ? 0 : .3), e), pitch: lerp(14, moving ? 52 : 46, e), bearing: lerp(0, bearingFor(to), e), arr: 0, intro: e };
@@ -236,6 +236,12 @@ window.__S = (() => {
         const A = .1, B = .16, N = 1 - A / 2 - B / 2, trap = w => clamp(w < A ? (w * w / (2 * A)) / N : w <= 1 - B ? (A / 2 + (w - A)) / N : (N - (1 - w) * (1 - w) / (2 * B)) / N, 0, 1);
         const along = (i0, i1, fr) => { let tot = 0; for (let i = i0; i < i1; i++) tot += PLACES[i + 1].km || 0; let kmT = fr * tot; for (let i = i0; i < i1; i++) { const seg = PLACES[i + 1].km || 0; if (kmT <= seg || i === i1 - 1) return i + (seg > 0 ? clamp(kmT / seg, 0, 1) : 1); kmT -= seg; } return i1; };
         let zoom = zStop, pitch = 52, bearing = bearingFor(to);       // no zoom or bearing change while travelling
+        if (d === 1) {   // the plane comes in to land at the airport, hands over to the van, and the van drives off
+          if (g < LAND) { const w = g / LAND, e = ease(w); return { t: 0, center: PLACES[0].ll, zoom: lerp(7.2, zoom, e), pitch: lerp(34, pitch, e), bearing: lerp(0, bearing, e), arr: 0, land: w }; }
+          if (g < LAND + SWAP) return { t: 0, center: PLACES[0].ll, zoom, pitch, bearing, arr: 0, swap: (g - LAND) / SWAP };
+          const u2 = (g - LAND - SWAP) / (FB - LAND - SWAP), t1 = along(from, to, trap(u2));
+          return { t: t1, center: posAt(t1), zoom, pitch, bearing, arr: clamp((u2 - .93) / .07, 0, 1) };
+        }
         if (P.safari != null) {   // jeep to the park, a slow loop inside it (camera closer), then the van carries on
           const S = P.safari, U1 = .25, U2 = .56, ZS = 1.5;
           if (u < U1) { const w = u / U1, t1 = along(from, S, trap(w)); return { t: t1, center: posAt(t1), zoom: zoom + ZS * ease(clamp((w - .55) / .45, 0, 1)), pitch, bearing, arr: 0, jeep: true }; }
@@ -244,7 +250,6 @@ window.__S = (() => {
           return { t: t3, center: posAt(t3), zoom: zoom + ZS * (1 - ease(clamp(w / .2, 0, 1))), pitch, bearing, arr: clamp((u - .95) / .05, 0, 1), after: w };
         }
         const t = along(from, to, trap(u));
-        if (d === 1) { const k = easeOut(clamp(u / .45, 0, 1)); zoom = lerp(6.4, zoom, k); pitch = lerp(34, pitch, k); bearing = lerp(0, bearing, k); }
         return { t, center: posAt(t), zoom, pitch, bearing, arr: clamp((u - .93) / .07, 0, 1) };
       }
       return { t: to, center: posAt(to), zoom: zStop - .3 + .45 * u, pitch: 46 + 3 * u, bearing: bearingFor(to) + 20 * u, arr: clamp((u - .55) / .12, 0, 1) };
@@ -290,8 +295,8 @@ window.__S = (() => {
   }
 
   async function mapFrame(f) {
-    const cam = camera(f), flying = !!cam.fly, g0 = f - P.FA, ub = g0 / P.FB;
-    setProj(flying ? 'globe' : 'mercator');
+    const cam = camera(f), flying = !!cam.fly, landing = cam.land != null, g0 = f - P.FA, ub = g0 / P.FB;
+    setProj(flying && cam.zoom < 5.6 ? 'globe' : 'mercator');
     { const sat = flying ? (window.__MAPSOFT ? 0 : .2) : (window.__MAPSOFT ? .05 : .48); if (P.sat !== sat) { P.sat = sat; try { map.setPaintProperty('sat', 'raster-saturation', sat); } catch (e) {} } }
     moveDir = 1; setProgress(cam.t);
     { const tr = trailAt(cam.t).slice(Math.max(0, P.n0 - 1)); map.getSource('sttoday').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: tr.length > 1 ? tr : [posAt(cam.t), posAt(cam.t)] } }); }
@@ -299,7 +304,7 @@ window.__S = (() => {
     const driving = P.moving && P.d !== 1 && g0 >= 0 && g0 < P.FB;
     const c = driving ? P.cx : cam.center; if (!driving) P.cx = [...cam.center];
     // vehicle sits slightly below centre; labels/animals get the room above
-    const PAD = 65, pk = flying ? 0 : f < P.FA ? cam.intro : P.d === 1 ? easeOut(clamp(ub / .45, 0, 1)) : 1;
+    const PAD = 65, pk = flying ? 0 : f < P.FA ? cam.intro : P.d === 1 ? (landing ? ease(cam.land) : 1) : 1;
     map.jumpTo({ center: c, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing, padding: { top: cam.padTop != null ? cam.padTop : PAD * pk, left: 0, right: 0, bottom: 0 } });
     await waitRender(f);
     x.clearRect(0, 0, W, H);
@@ -315,16 +320,16 @@ window.__S = (() => {
     g = x.createLinearGradient(0, H - 300, 0, H); g.addColorStop(0, 'rgba(3,8,20,0)'); g.addColorStop(1, 'rgba(3,8,20,.4)'); x.fillStyle = g; x.fillRect(0, H - 300, W, 300);
 
     // flight path (day 1)
-    if (flying || (P.d === 1 && g0 >= 0 && ub < .3)) {
-      const uu = flying ? cam.fly.e : 1, fa = flying ? 1 : 1 - ub / .3, N = 80, pts = [];
+    if (flying || landing) {
+      const uu = flying ? cam.fly.e : 1, fa = flying ? 1 : 1 - ease(cam.land), N = 80, pts = [];
       for (let i = 0; i <= N * uu; i++) pts.push(pj(gc(PT_FROM, PLACES[0].ll, i / N)));
       if (pts.length > 1) { x.save(); x.globalAlpha = fa; x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = 16; x.strokeStyle = 'rgba(255,154,60,.45)'; x.shadowColor = 'rgba(255,154,60,.9)'; x.shadowBlur = 22; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke(); x.shadowColor = 'transparent'; x.lineWidth = 6; x.strokeStyle = '#fff1c9'; x.stroke(); x.restore(); }
     }
 
     // vehicle position / heading ------------------------------------------------
     const loopAt = ph => { const b = PLACES[P.safari].ll, a = 2 * Math.PI * clamp(ph, 0, 1); return [b[0] + .034 * (1 - Math.cos(a)), b[1] + .027 * Math.sin(a)]; };
-    const pos = flying ? cam.fly.pos : cam.loop != null ? loopAt(cam.loop) : posAt(cam.t), [vx, vy] = pj(pos);
-    const kind = flying ? 'plane' : cam.jeep ? 'jeep' : (P.moving ? vehicleKind() : 'car');   // on a no-travel day the van is parked, never the train
+    const pos = flying ? cam.fly.pos : cam.loop != null ? loopAt(cam.loop) : posAt(cam.t); let [vx, vy] = pj(pos);
+    const kind = (flying || landing) ? 'plane' : cam.jeep ? 'jeep' : (P.moving ? vehicleKind() : 'car');   // on a no-travel day the van is parked, never the train
     let a0 = null, a1 = null;
     if (flying) { a0 = pos; a1 = gc(PT_FROM, PLACES[0].ll, Math.min(1, cam.fly.e + .004)); }
     else if (P.moving && g0 >= 0) {   // tangent over a window measured on screen (>= 45 px each way): matches what the eye sees at any zoom
@@ -336,10 +341,14 @@ window.__S = (() => {
       const q0 = pj(a0), q1 = pj(a1), scr = Math.atan2(q1[0] - q0[0], -(q1[1] - q0[1])) / R;   // screen heading, clockwise from up
       const target = scr + cam.bearing; P.head += ((((target - P.head) + 540) % 360) - 180) * SM(flying ? .6 : .3);
     }
-    const rel = P.head - cam.bearing;
+    let rel = P.head - cam.bearing;
+    if (landing) {   // final approach: the plane slides in along its flight line and settles on the airport
+      const pA = pj(gc(PT_FROM, PLACES[0].ll, .985)), pB = pj(PLACES[0].ll), dn = Math.hypot(pB[0] - pA[0], pB[1] - pA[1]) || 1, dx = (pB[0] - pA[0]) / dn, dy = (pB[1] - pA[1]) / dn, e = easeOut(cam.land);
+      vx = pB[0] - dx * (1 - e) * 360; vy = pB[1] - dy * (1 - e) * 360; rel = Math.atan2(dx, -dy) / R;
+    }
 
     // pins + labels ---------------------------------------------------------------
-    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 370 : kind === 'train' ? lerp(165, 96, cam.fitE || 0) : vbase) * vscale;
+    const vscale = flying ? 1 : f < P.FA ? lerp(.3, 1, cam.intro) : 1, vbase = lerp(P.vDrive, P.vEnd, cam.fitE || 0), VLEN = (flying ? 250 : landing ? lerp(250, 118, easeOut(cam.land)) : kind === 'train' ? lerp(165, 96, cam.fitE || 0) : vbase) * vscale;
     const labels = [];
     PLACES.forEach((p, i) => {
       if (p.type === 'air' && i !== P.from && i !== P.to) return;
@@ -349,6 +358,7 @@ window.__S = (() => {
       const nxp = (!isEnd && !isStart && i + 1 < P.to) ? pj(PLACES[i + 1].ll) : null, twin = nxp && Math.hypot(nxp[0] - px, nxp[1] - py) < 130;
       if ((Math.hypot(px - vx, py - vy) > 70 || f < P.FA || !P.moving) && !(twin && (cam.fitE || 0) > .3)) pin(px, py, isEnd ? 19 : 14, isEnd ? '#ff7a1a' : '#2f7cf6');
       if (flying && i !== 0) return;
+      if (landing && cam.land < .6) return;       // keep the approach clean
       // label sits just above its pin (with a stem); it rises above the vehicle while the vehicle is on the pin
       const dv = Math.hypot(px - vx, py - vy), near = clamp(1 - dv / 200, 0, 1), up = lerp(62, 150, ease(near));
       const big = isEnd && cam.arr > 0 ? lerp(1, 1.22, ease(cam.arr)) : 1, fe = cam.fitE || 0;
@@ -373,7 +383,7 @@ window.__S = (() => {
 
     // the 3D vehicle ---------------------------------------------------------------
     const movingNow = flying || (P.moving && g0 >= 0 && ub < 1);
-    const alt = flying ? .32 + .03 * Math.sin(f / 9) : 0, bank = flying ? Math.sin(f / 14) * .08 : 0;
+    const alt = flying ? .32 + .03 * Math.sin(f / 9) : landing ? lerp(.32, .015, easeOut(cam.land)) : 0, bank = flying ? Math.sin(f / 14) * .08 : 0;
     const kk = VLEN / PXU;                                                  // draw scale: 1 scene unit == VLEN px
     let items = null;
     if (kind === 'train') {
@@ -403,7 +413,14 @@ window.__S = (() => {
         items.push({ x: (X - vx) / VLEN, z: (Y - vy) / VLEN / cp, yaw: Math.atan2(hx, hy / cp) });
       });
     }
-    if (flying || P.moving) { const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items); x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, vr.sz * kk, vr.sz * kk); }
+    if (cam.swap != null) {   // touchdown: a ring on the airport, the plane shrinks away and the van pops up in its place
+      const sw = cam.swap, ring = easeOut(sw);
+      x.save(); x.beginPath(); x.ellipse(vx, vy, lerp(20, 150, ring), lerp(20, 150, ring) * .7, 0, 0, Math.PI * 2); x.strokeStyle = `rgba(255,107,26,${.9 * (1 - sw)})`; x.lineWidth = 6; x.stroke(); x.restore();
+      const pA = pj(gc(PT_FROM, PLACES[0].ll, .985)), pr = Math.atan2(vx - pA[0], -(vy - pA[1])) / R, k1 = (118 / PXU) * (1 - ease(clamp(sw / .6, 0, 1)));
+      if (k1 > .01) { const v1 = renderVehicle('plane', pr, cam.pitch, .015, 0, null); x.drawImage(v1.cv, vx - v1.gx * k1, vy - v1.gy * k1, v1.sz * k1, v1.sz * k1); }
+      const k2 = kk * back(clamp((sw - .3) / .7, 0, 1));
+      if (k2 > .01) { const v2 = renderVehicle('car', rel, cam.pitch, 0, 0, null); x.drawImage(v2.cv, vx - v2.gx * k2, vy - v2.gy * k2, v2.sz * k2, v2.sz * k2); }
+    } else if (flying || P.moving) { const vr = renderVehicle(kind, rel, cam.pitch, alt, bank, items); x.drawImage(vr.cv, vx - vr.gx * kk, vy - vr.gy * kk, vr.sz * kk, vr.sz * kk); }
     labels.forEach(l => pill(l[0], l[1], l[2], Object.assign({}, l[3], { only: 'pill' })));
 
     // safari: the animals show up around the loop while the jeep is in the park
@@ -460,7 +477,7 @@ window.__S = (() => {
     if (!im) {
       if (P.d === 15) {   // last day: the plane takes off from the airport and leaves the frame
         const u = clamp(v / (FOFF - 6), 0, 1), e = u * u, q = P.endPt || [W / 2, H / 2], px = q[0] + e * 520, py = q[1] - e * 1500;
-        const vr = renderVehicle('plane', 19, lerp(40, 55, e), .05 + .5 * e, -.1 * e, null), kk = lerp(170, 420, e) / PXU;
+        const vr = renderVehicle('plane', 19, lerp(40, 55, e), .05 + .5 * e, -.1 * e, null), kk = lerp(125, 290, e) / PXU;
         x.drawImage(vr.cv, px - vr.gx * kk, py - vr.gy * kk, vr.sz * kk, vr.sz * kk);
       }
       return;
